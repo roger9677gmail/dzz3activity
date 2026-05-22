@@ -4,8 +4,8 @@ import { withAuth } from '@/lib/middleware';
 import { isStaffOrAdmin } from '@/lib/staff-access';
 import { safeParseJSON } from '@/lib/utils';
 
-// Staff-only view of 祈福報名 for a single event.
-// PII rule (chosen by admin): 金額 / 收據編號 等都隱藏，只露姓名/電話/地址/項目/超度內容/繳款狀態。
+// Staff-only view of item registrations for a single event.
+// PII rule (chosen by admin): 金額 / 收據編號 等都隱藏，只露姓名/電話/地址/項目/內容/繳款狀態。
 export const GET = withAuth(async (request, { params }) => {
   const eventId = parseInt(params.eventId);
   if (!eventId) return NextResponse.json({ error: '無效的活動 ID' }, { status: 400 });
@@ -14,7 +14,7 @@ export const GET = withAuth(async (request, { params }) => {
     return NextResponse.json({ error: '無權限' }, { status: 403 });
   }
 
-  const event = await db.prepare('SELECT id, name FROM events WHERE id = ?').get(eventId);
+  const event = await db.prepare('SELECT id, name, event_type FROM events WHERE id = ?').get(eventId);
   if (!event) return NextResponse.json({ error: '活動不存在' }, { status: 404 });
 
   const regs = await db

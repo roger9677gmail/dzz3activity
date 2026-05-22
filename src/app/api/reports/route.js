@@ -3,22 +3,9 @@ import ExcelJS from 'exceljs';
 import db from '@/lib/db';
 import { withPermission } from '@/lib/middleware';
 import { safeParseJSON } from '@/lib/utils';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 export const dynamic = 'force-dynamic';
-
-const HEADERS = [
-  '報名日期',
-  '功德主(陽上)',
-  '超度內容',
-  '金額',
-  '項目',
-  '收據編號',
-  '收據抬頭',
-  '連絡人',
-  '電話',
-  '地址',
-  '道場',
-];
 
 function fmtDate(d) {
   if (!d) return '';
@@ -42,7 +29,7 @@ async function loadRows({ eventId, paymentStatus, status, groupIds }) {
            m.name AS member_name, m.phone AS member_phone, m.address AS member_address,
            COALESCE(NULLIF(m.receipt_title, ''), m.name) AS member_receipt_title,
            l.name AS location_name,
-           e.name AS event_name
+           e.name AS event_name, e.event_type
     FROM registrations r
     JOIN members m ON m.id = r.member_id
     JOIN events e ON e.id = r.event_id
@@ -65,6 +52,7 @@ async function loadRows({ eventId, paymentStatus, status, groupIds }) {
 
   const out = [];
   for (const r of regs) {
+    const typeConfig = getEventTypeConfig(r.event_type);
     const items = await db.prepare(`
       SELECT ri.quantity, ri.names, ri.contents, ri.receipt_title AS item_receipt_title,
              ri.receipt_number AS item_receipt_number,
@@ -97,16 +85,19 @@ async function loadRows({ eventId, paymentStatus, status, groupIds }) {
         if (isGift) giftCounter += 1;
         out.push({
           報名日期: fmtDate(r.created_at),
-          '功德主(陽上)': safeCell(namesArr[i] || ''),
-          超度內容: safeCell(contentsArr[i] || ''),
-          金額: isGift ? `贈${giftCounter}` : unit,
-          項目: safeCell(it.item_name),
+          participant: safeCell(namesArr[i] || ''),
+          content: safeCell(contentsArr[i] || ''),
+          amount: isGift ? `贈${giftCounter}` : unit,
+          item: safeCell(it.item_name),
           收據編號: safeCell(rowNumber),
           收據抬頭: safeCell(rowTitle),
           連絡人: safeCell(r.member_name),
           電話: safeCell(r.member_phone || ''),
           地址: safeCell(r.member_address || ''),
           道場: safeCell(r.location_name || ''),
+          event_type: r.event_type || 'puja',
+          _showContent: !!typeConfig.contentHeader,
+          _showReceiptTitle: typeConfig.showReceiptTitle,
         });
       }
     }
@@ -114,7 +105,7 @@ async function loadRows({ eventId, paymentStatus, status, groupIds }) {
   return out;
 }
 
-async function buildXlsx(rows) {
+async function buildXlsx(rows, typeConfig) {
   const wb = new ExcelJS.Workbook();
   wb.creator = '大自在山活動報名系統';
   wb.created = new Date();
@@ -123,27 +114,32 @@ async function buildXlsx(rows) {
     views: [{ state: 'frozen', ySplit: 1 }],
   });
 
-  ws.columns = [
-    { header: HEADERS[0], key: '報名日期', width: 12 },
-    { header: HEADERS[1], key: '功德主(陽上)', width: 18 },
-    { header: HEADERS[2], key: '超度內容', width: 30 },
-    { header: HEADERS[3], key: '金額', width: 10 },
-    { header: HEADERS[4], key: '項目', width: 12 },
-    { header: HEADERS[5], key: '收據編號', width: 20 },
-    { header: HEADERS[6], key: '收據抬頭', width: 18 },
-    { header: HEADERS[7], key: '連絡人', width: 12 },
-    { header: HEADERS[8], key: '電話', width: 14 },
-    { header: HEADERS[9], key: '地址', width: 30 },
-    { header: HEADERS[10], key: '道場', width: 18 },
+  const columns = [
+    { header: '報名日期', key: '報名日期', width: 12 },
+    { header: typeConfig.participantLabel, key: 'participant', width: 18 },
   ];
+  if (typeConfig.contentHeader) columns.push({ header: typeConfig.contentHeader, key: 'content', width: 30 });
+  columns.push(
+    { header: typeConfig.amountHeader, key: 'amount', width: 10 },
+    { header: typeConfig.itemHeader, key: 'item', width: 12 },
+    { header: '收據編號', key: '收據編號', width: 20 }
+  );
+  if (typeConfig.showReceiptTitle) columns.push({ header: typeConfig.receiptTitleLabel, key: '收據抬頭', width: 18 });
+  columns.push(
+    { header: '連絡人', key: '連絡人', width: 12 },
+    { header: '電話', key: '電話', width: 14 },
+    { header: '地址', key: '地址', width: 30 },
+    { header: '道場', key: '道場', width: 18 }
+  );
+  ws.columns = columns;
 
   ws.getRow(1).font = { bold: true };
   ws.getRow(1).alignment = { vertical: 'middle', horizontal: 'center' };
 
   for (const r of rows) ws.addRow(r);
 
-  ws.getColumn('金額').alignment = { horizontal: 'right' };
-  ws.getColumn('金額').numFmt = '#,##0';
+  ws.getColumn('amount').alignment = { horizontal: 'right' };
+  ws.getColumn('amount').numFmt = '#,##0';
 
   return await wb.xlsx.writeBuffer();
 }
@@ -156,8 +152,13 @@ export const GET = withPermission('reports:view', async (request) => {
   const groupIds = (searchParams.get('group_ids') || '')
     .split(',').map((s) => parseInt(s)).filter((n) => Number.isInteger(n) && n > 0);
 
+  let typeConfig = getEventTypeConfig('puja');
+  if (eventId) {
+    const ev = await db.prepare('SELECT event_type FROM events WHERE id = ?').get(eventId);
+    typeConfig = getEventTypeConfig(ev?.event_type);
+  }
   const rows = await loadRows({ eventId, paymentStatus, status, groupIds });
-  const buf = await buildXlsx(rows);
+  const buf = await buildXlsx(rows, typeConfig);
   const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
   return new NextResponse(buf, {
     headers: {

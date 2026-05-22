@@ -45,12 +45,15 @@ CREATE TABLE IF NOT EXISTS members (
 CREATE TABLE IF NOT EXISTS events (
   id                      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name                    VARCHAR(255) NOT NULL,
+  event_type              VARCHAR(30)  NOT NULL DEFAULT 'puja',
   description             TEXT,
+  promo_image             MEDIUMTEXT NULL,
   start_date              DATETIME     NOT NULL,
   end_date                DATETIME     NOT NULL,
   registration_deadline   DATETIME     NOT NULL,
   location                VARCHAR(255),
   map_url                 VARCHAR(1000) NULL,
+  allow_excel_import      TINYINT(1)   NOT NULL DEFAULT 1,
   status                  VARCHAR(20)  NOT NULL DEFAULT 'active',
   banner_color            VARCHAR(20)  DEFAULT '#8B1A1A',
   created_at              DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -394,6 +397,12 @@ CREATE TABLE IF NOT EXISTS impersonation_logs (
     // Idempotent ALTER TABLE upgrades for existing databases.
     // Each statement is wrapped in try/catch so already-applied changes don't fail the run.
     const ALTERS = [
+      ["ADD events.event_type",
+        "ALTER TABLE events ADD COLUMN event_type VARCHAR(30) NOT NULL DEFAULT 'puja' AFTER name"],
+      ["ADD events.allow_excel_import",
+        "ALTER TABLE events ADD COLUMN allow_excel_import TINYINT(1) NOT NULL DEFAULT 1 AFTER map_url"],
+      ["ADD events.promo_image",
+        "ALTER TABLE events ADD COLUMN promo_image MEDIUMTEXT NULL AFTER description"],
       ["ADD event_items.requires_content",
         "ALTER TABLE event_items ADD COLUMN requires_content TINYINT(1) NOT NULL DEFAULT 0 AFTER requires_name"],
       ["ADD registration_items.contents",
@@ -704,7 +713,7 @@ CREATE TABLE IF NOT EXISTS impersonation_logs (
     console.log('— Push presets seed —');
     try {
       const DEFAULTS = [
-        ['活動提醒', '親愛的師兄姐，法會活動即將舉行，請記得準時參加，阿彌陀佛！'],
+        ['活動提醒', '親愛的師兄姐，活動即將舉行，請記得準時參加，阿彌陀佛！'],
         ['報名截止提醒', '親愛的師兄姐，法會報名即將截止，尚未報名的師兄姐請抓緊時間！'],
         ['繳款提醒', '親愛的師兄姐，您的報名已確認，請盡快至服務台完成繳款，謝謝！'],
       ];

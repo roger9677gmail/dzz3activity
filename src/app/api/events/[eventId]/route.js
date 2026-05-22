@@ -16,13 +16,13 @@ export const PUT = withPermission('events:manage', async (request, { params }) =
     const body = await request.json();
     const v = validateEventPayload(body);
     if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
-    const { name, description, start_date, end_date, registration_deadline, location, map_url, status, banner_color } = v.value;
+    const { name, event_type, description, promo_image, start_date, end_date, registration_deadline, location, map_url, allow_excel_import, status, banner_color } = v.value;
 
     await db.prepare(`
-      UPDATE events SET name=?, description=?, start_date=?, end_date=?, registration_deadline=?,
-        location=?, map_url=?, status=?, banner_color=?, updated_at=NOW()
+      UPDATE events SET name=?, description=?, promo_image=?, start_date=?, end_date=?, registration_deadline=?,
+        location=?, map_url=?, allow_excel_import=?, status=?, banner_color=?, event_type=?, updated_at=NOW()
       WHERE id=?
-    `).run(name, description, start_date, end_date, registration_deadline, location, map_url, status, banner_color, params.eventId);
+    `).run(name, description, promo_image, start_date, end_date, registration_deadline, location, map_url, allow_excel_import, status, banner_color, event_type, params.eventId);
 
     return NextResponse.json({ success: true });
   } catch (err) {

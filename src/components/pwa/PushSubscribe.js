@@ -97,7 +97,7 @@ export default function PushSubscribe() {
   if (status === 'unsubscribed' && iosNeedsInstall) {
     return (
       <div className="card p-4">
-        <div className="font-medium text-temple-dark mb-1">法會活動推播通知</div>
+        <div className="font-medium text-temple-dark mb-1">活動推播通知</div>
         <div className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 leading-relaxed">
           📱 <strong>iPhone / iPad 需先把本系統加入主畫面</strong>，
           才能收到推播通知（這是 Apple 的限制，Safari 分頁無法收通知）：
@@ -116,11 +116,11 @@ export default function PushSubscribe() {
     <div className="card p-4">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="font-medium text-temple-dark">法會活動推播通知</div>
+          <div className="font-medium text-temple-dark">活動推播通知</div>
           <div className="text-sm text-gray-500 mt-0.5">
             {status === 'subscribed'
-              ? '✅ 已開啟，將收到法會活動、報名截止、繳款等提醒'
-              : '開啟後手機會收到法會活動、報名截止、繳款等提醒'}
+              ? '✅ 已開啟，將收到活動、報名截止、繳款等提醒'
+              : '開啟後手機會收到活動、報名截止、繳款等提醒'}
           </div>
         </div>
         <button

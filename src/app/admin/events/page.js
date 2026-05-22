@@ -5,6 +5,8 @@ import { getEventStatusLabel, formatEventDateRange, formatDeadline } from '@/lib
 import Link from 'next/link';
 import DeleteEventButton from '@/components/events/DeleteEventButton';
 import DuplicateEventButton from '@/components/events/DuplicateEventButton';
+import { getEventTypeConfig } from '@/lib/event-types';
+import { isPastEvent } from '@/lib/event-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +43,57 @@ export default async function AdminEventsPage() {
     loadError = err?.code || err?.message || '查詢失敗';
   }
 
+  const currentEvents = events.filter((ev) => !isPastEvent(ev));
+  const pastEvents = events.filter((ev) => isPastEvent(ev));
+
+  function renderEventCard(ev) {
+    const typeConfig = getEventTypeConfig(ev.event_type);
+    return (
+      <div key={ev.id} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div className="h-1.5" style={{ backgroundColor: ev.banner_color || '#8B1A1A' }} />
+        <div className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-gray-800">{ev.name}</h3>
+              <div className="text-sm text-gray-500 mt-1">
+                {formatEventDateRange(ev.start_date, ev.end_date)}
+              </div>
+              <div className="text-sm text-gray-400">報名截止：{formatDeadline(ev.registration_deadline)}</div>
+            </div>
+            <div className="flex flex-col items-end gap-2">
+              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                ev.status === 'active' ? 'badge-active' :
+                ev.status === 'draft' ? 'bg-gray-100 text-gray-500' : 'badge-closed'
+              }`}>
+                {getEventStatusLabel(ev.status)}
+              </span>
+              <span className="text-sm text-gray-600">
+                {ev.reg_count} {typeConfig.registrationCountLabel} ・ {ev.att_count} 活動
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href={`/admin/events/${ev.id}`}
+              className="text-center text-sm py-1.5 px-3 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
+              編輯
+            </Link>
+            <Link href={`/admin/events/${ev.id}/registrations`}
+              className="flex-1 min-w-[8rem] text-center text-sm py-1.5 px-2 rounded-lg border border-temple-red text-temple-red hover:bg-red-50">
+              {typeConfig.registrationListLabel} ({ev.reg_count})
+            </Link>
+            <Link href={`/admin/events/${ev.id}/attendance`}
+              className="flex-1 min-w-[8rem] text-center text-sm py-1.5 px-2 rounded-lg border border-blue-400 text-blue-600 hover:bg-blue-50">
+              活動名單 ({ev.att_count})
+            </Link>
+            <DuplicateEventButton eventId={ev.id} eventName={ev.name} />
+            <DeleteEventButton eventId={ev.id} eventName={ev.name} regCount={ev.reg_count} paidCount={ev.paid_count} />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
@@ -59,56 +112,43 @@ export default async function AdminEventsPage() {
             </div>
           </div>
         )}
-        {!loadError && events.length === 0 && (
+        {!loadError && currentEvents.length === 0 && pastEvents.length === 0 && (
           <div className="bg-white rounded-xl p-8 text-center text-gray-400 shadow-sm">
             <div className="text-4xl mb-2">🏛️</div>
             <p>尚無活動</p>
           </div>
         )}
-        {events.map((ev) => (
-          <div key={ev.id} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-            <div className="h-1.5" style={{ backgroundColor: ev.banner_color || '#8B1A1A' }} />
-            <div className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-bold text-gray-800">{ev.name}</h3>
-                  <div className="text-sm text-gray-500 mt-1">
-                    {formatEventDateRange(ev.start_date, ev.end_date)}
-                  </div>
-                  <div className="text-sm text-gray-400">報名截止：{formatDeadline(ev.registration_deadline)}</div>
-                </div>
-                <div className="flex flex-col items-end gap-2">
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${
-                    ev.status === 'active' ? 'badge-active' :
-                    ev.status === 'draft' ? 'bg-gray-100 text-gray-500' : 'badge-closed'
-                  }`}>
-                    {getEventStatusLabel(ev.status)}
-                  </span>
-                  <span className="text-sm text-gray-600">
-                    {ev.reg_count} 祈福 ・ {ev.att_count} 活動
-                  </span>
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Link href={`/admin/events/${ev.id}`}
-                  className="text-center text-sm py-1.5 px-3 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50">
-                  編輯
-                </Link>
-                <Link href={`/admin/events/${ev.id}/registrations`}
-                  className="flex-1 min-w-[8rem] text-center text-sm py-1.5 px-2 rounded-lg border border-temple-red text-temple-red hover:bg-red-50">
-                  祈福名單 ({ev.reg_count})
-                </Link>
-                <Link href={`/admin/events/${ev.id}/attendance`}
-                  className="flex-1 min-w-[8rem] text-center text-sm py-1.5 px-2 rounded-lg border border-blue-400 text-blue-600 hover:bg-blue-50">
-                  活動名單 ({ev.att_count})
-                </Link>
-                <DuplicateEventButton eventId={ev.id} eventName={ev.name} />
-                <DeleteEventButton eventId={ev.id} eventName={ev.name} regCount={ev.reg_count} paidCount={ev.paid_count} />
-              </div>
+        {currentEvents.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-gray-700">目前的活動</h2>
+              <span className="text-xs text-gray-400">{currentEvents.length} 筆</span>
             </div>
+            {currentEvents.map(renderEventCard)}
+          </section>
+        )}
+
+        {pastEvents.length > 0 && (
+          <details className="group rounded-xl border border-gray-200 bg-white/70">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-gray-700">
+              <span>過去的活動</span>
+              <span className="flex items-center gap-2 text-xs font-normal text-gray-400">
+                {pastEvents.length} 筆
+                <span className="text-gray-500 group-open:hidden">展開</span>
+                <span className="hidden text-gray-500 group-open:inline">收合</span>
+              </span>
+            </summary>
+            <div className="border-t border-gray-100 p-3 space-y-3">
+              {pastEvents.map(renderEventCard)}
+            </div>
+          </details>
+        )}
+
+        {!loadError && currentEvents.length === 0 && pastEvents.length > 0 && (
+          <div className="bg-white rounded-xl p-6 text-center text-gray-400 shadow-sm">
+            <p>目前沒有進行中或草稿活動，過去的活動已收合在下方。</p>
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

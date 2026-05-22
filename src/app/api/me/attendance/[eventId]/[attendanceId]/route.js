@@ -7,6 +7,7 @@ import {
   buildNormalizedAnswers,
   insertAnswers,
 } from '@/lib/attendance-server';
+import { isPastEvent } from '@/lib/event-status';
 
 async function loadOwnedEntry(eventId, attendanceId, memberId) {
   const row = await db
@@ -20,6 +21,13 @@ async function loadOwnedEntry(eventId, attendanceId, memberId) {
   return { row };
 }
 
+async function ensureEventEditable(eventId) {
+  const event = await db.prepare('SELECT id, status, end_date FROM events WHERE id = ?').get(eventId);
+  if (!event) return { error: '活動不存在', status: 404 };
+  if (isPastEvent(event)) return { error: '過去活動無法修改登記資料', status: 409 };
+  return {};
+}
+
 export const PUT = withAuth(async (request, { params }) => {
   try {
     const eventId = parseInt(params.eventId);
@@ -30,6 +38,8 @@ export const PUT = withAuth(async (request, { params }) => {
     }
     const owned = await loadOwnedEntry(eventId, attendanceId, memberId);
     if (owned.error) return NextResponse.json({ error: owned.error }, { status: owned.status });
+    const editable = await ensureEventEditable(eventId);
+    if (editable.error) return NextResponse.json({ error: editable.error }, { status: editable.status });
 
     const body = await request.json();
     const f = validateAttendeeFields(body);
@@ -96,6 +106,8 @@ export const DELETE = withAuth(async (request, { params }) => {
   }
   const owned = await loadOwnedEntry(eventId, attendanceId, memberId);
   if (owned.error) return NextResponse.json({ error: owned.error }, { status: owned.status });
+  const editable = await ensureEventEditable(eventId);
+  if (editable.error) return NextResponse.json({ error: editable.error }, { status: editable.status });
 
   await db.prepare('DELETE FROM event_attendance WHERE id = ?').run(attendanceId);
   return NextResponse.json({ success: true });

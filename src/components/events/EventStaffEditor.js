@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 
-// Inline manager for one event's staff (法會工作人員).
+// Inline manager for one event's staff.
 // Rows are flat (event_id, role_name, member_id); UI groups by role_name.
 export default function EventStaffEditor({ eventId, initialStaff, initialSuggestions, candidates }) {
   const confirm = useConfirm();
@@ -145,7 +145,7 @@ export default function EventStaffEditor({ eventId, initialStaff, initialSuggest
         <span className="text-xs text-gray-400">{staff.length} 位</span>
       </div>
       <p className="text-xs text-gray-500 mb-3">
-        指定法會工作人員 — 被指派的師兄姐可於「法會活動」頁查看夥伴名單與報名資料。
+        指定活動工作人員 — 被指派的師兄姐可於「活動」頁查看夥伴名單與報名資料。
       </p>
 
       <div className="space-y-3">

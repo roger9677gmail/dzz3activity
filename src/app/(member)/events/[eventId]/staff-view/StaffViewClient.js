@@ -1,10 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 export default function StaffViewClient({ event, type, qfRows, attendanceRows, attendanceQuestions }) {
   const router = useRouter();
   const pathname = usePathname();
+  const typeConfig = getEventTypeConfig(event.event_type);
 
   function pickType(next) {
     const params = new URLSearchParams();
@@ -38,7 +40,7 @@ export default function StaffViewClient({ event, type, qfRows, attendanceRows, a
                 ? 'bg-temple-red text-white border-temple-red'
                 : 'bg-white text-gray-700 border-gray-300'
             }`}
-          >祈福報名</button>
+          >{typeConfig.registrationExportLabel}</button>
           <button
             type="button"
             onClick={() => pickType('attendance')}
@@ -64,7 +66,7 @@ export default function StaffViewClient({ event, type, qfRows, attendanceRows, a
           ⓘ 工作人員視角不顯示金額與收據編號等財務資訊。
         </p>
 
-        {type === 'qf' && <QfTable rows={qfRows || []} />}
+        {type === 'qf' && <QfTable rows={qfRows || []} typeConfig={typeConfig} />}
         {type === 'attendance' && (
           <AttendanceTable rows={attendanceRows || []} questions={attendanceQuestions || []} />
         )}
@@ -73,9 +75,9 @@ export default function StaffViewClient({ event, type, qfRows, attendanceRows, a
   );
 }
 
-function QfTable({ rows }) {
+function QfTable({ rows, typeConfig }) {
   if (rows.length === 0) {
-    return <div className="card p-6 text-center text-gray-400 text-sm">尚無祈福報名</div>;
+    return <div className="card p-6 text-center text-gray-400 text-sm">尚無{typeConfig.registrationExportLabel}</div>;
   }
   return (
     <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
@@ -85,7 +87,7 @@ function QfTable({ rows }) {
             <th className="px-3 py-2 text-left">師兄姐</th>
             <th className="px-3 py-2 text-left">道場</th>
             <th className="px-3 py-2 text-left">電話</th>
-            <th className="px-3 py-2 text-left">項目（功德主 / 超度內容）</th>
+            <th className="px-3 py-2 text-left">{typeConfig.itemHeader}（{typeConfig.participantLabel}{typeConfig.contentHeader ? ` / ${typeConfig.contentHeader}` : ''}）</th>
             <th className="px-3 py-2 text-left">繳款</th>
           </tr>
         </thead>
@@ -108,7 +110,7 @@ function QfTable({ rows }) {
                       )}
                       {it.contents_arr.some((c) => c && c.trim()) && (
                         <div className="pl-3 text-[11px] text-gray-500 mt-0.5">
-                          超渡：{it.contents_arr.filter((c) => c && c.trim()).join('；')}
+                          {typeConfig.contentLabel || '內容'}：{it.contents_arr.filter((c) => c && c.trim()).join('；')}
                         </div>
                       )}
                     </div>

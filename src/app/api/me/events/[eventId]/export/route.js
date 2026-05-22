@@ -5,6 +5,7 @@ import { withAuth } from '@/lib/middleware';
 import { isStaffOrAdmin } from '@/lib/staff-access';
 import { parseOptions, formatAnswer } from '@/lib/attendance';
 import { safeParseJSON } from '@/lib/utils';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,7 @@ export const GET = withAuth(async (request, { params }) => {
     return NextResponse.json({ error: '無權限' }, { status: 403 });
   }
 
-  const event = await db.prepare('SELECT id, name FROM events WHERE id = ?').get(eventId);
+  const event = await db.prepare('SELECT id, name, event_type FROM events WHERE id = ?').get(eventId);
   if (!event) return NextResponse.json({ error: '活動不存在' }, { status: 404 });
 
   const { searchParams } = new URL(request.url);
@@ -28,7 +29,7 @@ export const GET = withAuth(async (request, { params }) => {
   wb.created = new Date();
 
   if (type === 'qf') {
-    await buildQfSheet(wb, eventId);
+    await buildQfSheet(wb, eventId, event.event_type);
   } else {
     await buildAttendanceSheet(wb, eventId);
   }
@@ -36,7 +37,8 @@ export const GET = withAuth(async (request, { params }) => {
   const buf = await wb.xlsx.writeBuffer();
   const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
   const safeName = String(event.name).replace(/[\\/:*?"<>|]/g, '_');
-  const pretty = `${safeName}-${type === 'qf' ? '祈福報名' : '活動報名'}-${ts}.xlsx`;
+  const eventTypeConfig = getEventTypeConfig(event.event_type);
+  const pretty = `${safeName}-${type === 'qf' ? eventTypeConfig.registrationExportLabel : '活動報名'}-${ts}.xlsx`;
   const ascii = `event-${eventId}-${type}-${ts}.xlsx`;
   return new NextResponse(buf, {
     headers: {
@@ -46,7 +48,8 @@ export const GET = withAuth(async (request, { params }) => {
   });
 });
 
-async function buildQfSheet(wb, eventId) {
+async function buildQfSheet(wb, eventId, eventType) {
+  const typeConfig = getEventTypeConfig(eventType);
   // Staff scope: 不露金額、收據編號；露姓名、電話、地址、項目、功德主、超度內容、繳款狀態
   const regs = await db
     .prepare(
@@ -81,17 +84,20 @@ async function buildQfSheet(wb, eventId) {
     }
   }
 
-  const ws = wb.addWorksheet('祈福報名', { views: [{ state: 'frozen', ySplit: 1 }] });
-  ws.columns = [
-    { header: '功德主(陽上)', key: 'name', width: 18 },
-    { header: '超度內容', key: 'content', width: 30 },
-    { header: '項目', key: 'item', width: 14 },
+  const ws = wb.addWorksheet(typeConfig.registrationSheetName, { views: [{ state: 'frozen', ySplit: 1 }] });
+  const columns = [
+    { header: typeConfig.participantLabel, key: 'name', width: 18 },
+  ];
+  if (typeConfig.contentHeader) columns.push({ header: typeConfig.contentHeader, key: 'content', width: 30 });
+  columns.push(
+    { header: typeConfig.itemHeader, key: 'item', width: 14 },
     { header: '報名人', key: 'member', width: 14 },
     { header: '電話', key: 'phone', width: 14 },
     { header: '道場', key: 'location', width: 14 },
     { header: '地址', key: 'address', width: 28 },
-    { header: '繳款狀態', key: 'paid', width: 10 },
-  ];
+    { header: '繳款狀態', key: 'paid', width: 10 }
+  );
+  ws.columns = columns;
   ws.getRow(1).font = { bold: true };
 
   for (const r of regs) {

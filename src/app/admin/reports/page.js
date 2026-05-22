@@ -20,7 +20,7 @@ export default async function AdminReportsPage({ searchParams }) {
 
   const events = await db
     .prepare(
-      `SELECT id, name, start_date, end_date FROM events ORDER BY start_date DESC`
+      `SELECT id, name, event_type, start_date, end_date FROM events ORDER BY start_date DESC`
     )
     .all();
 

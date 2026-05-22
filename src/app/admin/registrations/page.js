@@ -14,10 +14,10 @@ export default async function AdminRegistrationsPage({ searchParams }) {
   const paymentStatus = searchParams.payment_status || '';
   const search = searchParams.search || '';
 
-  const events = await db.prepare("SELECT id, name FROM events ORDER BY start_date DESC").all();
+  const events = await db.prepare("SELECT id, name, event_type FROM events ORDER BY start_date DESC").all();
 
   let query = `
-    SELECT r.*, m.name as member_name, m.phone as member_phone, e.name as event_name
+    SELECT r.*, m.name as member_name, m.phone as member_phone, e.name as event_name, e.event_type
     FROM registrations r
     JOIN members m ON m.id = r.member_id
     JOIN events e ON e.id = r.event_id

@@ -14,8 +14,8 @@ export const GET = withAuth(async (request) => {
               a.attachment_url, a.attachment_name,
               a.pinned, a.starts_at, a.ends_at, a.created_at, a.updated_at
          FROM announcements a
-        WHERE (a.starts_at IS NULL OR a.starts_at <= NOW())
-          AND (a.ends_at   IS NULL OR a.ends_at   >= NOW())
+        WHERE (a.starts_at IS NULL OR a.starts_at <= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))
+          AND (a.ends_at   IS NULL OR a.ends_at   >= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 8 HOUR))
           AND EXISTS (
             SELECT 1 FROM announcement_groups ag
               JOIN member_group_assignments mga

@@ -11,9 +11,11 @@ import {
   formatDeadline,
   googleMapsUrl,
 } from '@/lib/utils';
+import { getEventTypeConfig } from '@/lib/event-types';
 
-export default function EventCard({ event, isRegistered = false, registration = null, attendance = [], isStaff = false }) {
+export default function EventCard({ event, isRegistered = false, registration = null, attendance = [], isStaff = false, isPast = false }) {
   const deadlinePassed = isDeadlinePassed(event.registration_deadline);
+  const typeConfig = getEventTypeConfig(event.event_type);
   const daysLeft = daysUntil(event.registration_deadline);
   const hasAttendance = attendance.length > 0;
   const attendanceSummary = attendance
@@ -25,6 +27,13 @@ export default function EventCard({ event, isRegistered = false, registration = 
     <div className="card overflow-hidden">
       {/* Header bar */}
       <div className="h-2" style={{ backgroundColor: event.banner_color || '#8B1A1A' }} />
+      {event.promo_image ? (
+        <img
+          src={event.promo_image}
+          alt={`${event.name} 宣傳照`}
+          className="w-full max-h-72 object-contain bg-gray-50 border-b border-gray-100"
+        />
+      ) : null}
 
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
@@ -35,7 +44,11 @@ export default function EventCard({ event, isRegistered = false, registration = 
                 🛠️ 工作人員
               </span>
             )}
-            {isRegistered && registration ? (
+            {isPast && (isRegistered || hasAttendance) ? (
+              <span className="badge-confirmed">已參與</span>
+            ) : isPast ? (
+              <span className="badge-closed">已結束</span>
+            ) : isRegistered && registration ? (
               <span className={`${registration.payment_status === 'paid' ? 'badge-paid' : 'badge-unpaid'}`}>
                 {getPaymentStatusLabel(registration.payment_status)}
               </span>
@@ -74,7 +87,7 @@ export default function EventCard({ event, isRegistered = false, registration = 
               </a>
             </div>
           )}
-          {!isRegistered && (
+          {!isRegistered && !isPast && (
             <div className="flex items-center gap-1.5">
               <span>⏰</span>
               <span>
@@ -108,12 +121,12 @@ export default function EventCard({ event, isRegistered = false, registration = 
                   </div>
                   {contents.length > 0 && contents.some((c) => c && c.trim()) && (
                     <div className="text-xs text-gray-500 mt-0.5 pl-3">
-                      超渡內容：{contents.filter((c) => c && c.trim()).join('；')}
+                      {typeConfig.contentLabel || '內容'}：{contents.filter((c) => c && c.trim()).join('；')}
                     </div>
                   )}
-                  {(itemTitle || itemNumber) && (
+                  {typeConfig.showReceiptTitle && (itemTitle || itemNumber) && (
                     <div className="text-xs text-gray-500 mt-0.5 pl-3">
-                      {itemTitle && <>收據抬頭：{itemTitle}</>}
+                      {itemTitle && <>{typeConfig.receiptTitleLabel}：{itemTitle}</>}
                       {itemTitle && itemNumber && <span className="mx-1">・</span>}
                       {itemNumber && <span className="text-blue-500">收據單號：{itemNumber}</span>}
                     </div>
@@ -180,7 +193,11 @@ export default function EventCard({ event, isRegistered = false, registration = 
         )}
 
         <div className="mt-4">
-          {isRegistered ? (
+          {isPast ? (
+            <Link href={`/events/${event.id}`} className="block text-center btn-secondary text-sm">
+              {isRegistered || hasAttendance ? '查看參與紀錄' : '查看活動內容'}
+            </Link>
+          ) : isRegistered ? (
             <Link href={`/events/${event.id}`} className="block text-center btn-secondary text-sm">
               查看報名內容
             </Link>

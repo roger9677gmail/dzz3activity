@@ -2,8 +2,21 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toDateTimeLocalValue } from '@/lib/utils';
+import { EVENT_TYPE_OPTIONS, getDefaultItemsForEventType, getEventTypeConfig } from '@/lib/event-types';
 
 const DEFAULT_COLORS = ['#8B1A1A', '#1A4A8B', '#1A6B2A', '#7A1A8B', '#8B5E1A'];
+
+async function resizeImage(file, maxSize = 1600, quality = 0.85) {
+  const bitmap = await createImageBitmap(file);
+  const ratio = Math.min(maxSize / bitmap.width, maxSize / bitmap.height, 1);
+  const w = Math.max(1, Math.round(bitmap.width * ratio));
+  const h = Math.max(1, Math.round(bitmap.height * ratio));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+  return canvas.toDataURL('image/jpeg', quality);
+}
 
 export default function EventForm({ event = null }) {
   const router = useRouter();
@@ -11,12 +24,15 @@ export default function EventForm({ event = null }) {
 
   const [form, setForm] = useState({
     name: event?.name || '',
+    event_type: event?.event_type || 'puja',
     description: event?.description || '',
+    promo_image: event?.promo_image || '',
     start_date: toDateTimeLocalValue(event?.start_date),
     end_date: toDateTimeLocalValue(event?.end_date),
     registration_deadline: toDateTimeLocalValue(event?.registration_deadline),
     location: event?.location || '',
     map_url: event?.map_url || '',
+    allow_excel_import: event?.allow_excel_import == null ? true : !!event.allow_excel_import,
     status: event?.status || 'active',
     banner_color: event?.banner_color || '#8B1A1A',
   });
@@ -24,6 +40,9 @@ export default function EventForm({ event = null }) {
   // Stable per-item uid so gift target references survive reordering and edit/save round-trips.
   const uidCounter = useRef(0);
   function newUid() { uidCounter.current += 1; return `c${uidCounter.current}`; }
+  function defaultItemsFor(type) {
+    return getDefaultItemsForEventType(type).map((item) => ({ ...item, _uid: newUid() }));
+  }
   // Default to no items so admins can create pure attendance-only events
   // (the existing event's items override this on edit).
   const initialItems = (event?.items || [])
@@ -35,9 +54,11 @@ export default function EventForm({ event = null }) {
       gift_uid: it.gift_event_item_id ? `db${it.gift_event_item_id}` : '',
     }));
   const [items, setItems] = useState(initialItems);
+  const typeConfig = getEventTypeConfig(form.event_type);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [imageLoading, setImageLoading] = useState(false);
   const [dragIndex, setDragIndex] = useState(null);
   const [dragOverIndex, setDragOverIndex] = useState(null);
   const dragSrcRef = useRef(null);
@@ -48,6 +69,35 @@ export default function EventForm({ event = null }) {
 
   function addItem() {
     setItems((prev) => [...prev, { _uid: newUid(), name: '', description: '', price: 0, allow_custom_price: false, requires_name: true, requires_content: false, content_example: '', gift_quantity: 0, gift_uid: '' }]);
+  }
+
+  function updateEventType(type) {
+    setForm((p) => ({ ...p, event_type: type }));
+    if (!isEdit && items.length === 0) {
+      setItems(defaultItemsFor(type));
+    }
+  }
+
+  function applyDefaultItems() {
+    const defaults = defaultItemsFor(form.event_type);
+    if (defaults.length > 0) setItems(defaults);
+  }
+
+  async function handlePromoImage(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|webp)$/.test(file.type)) {
+      setError('請選擇 PNG / JPG / WebP 圖片');
+      return;
+    }
+    setError('');
+    setImageLoading(true);
+    try {
+      const dataUrl = await resizeImage(file, 1600, 0.85);
+      setForm((p) => ({ ...p, promo_image: dataUrl }));
+    } catch {
+      setError('圖片處理失敗，請換一張圖片再試');
+    }
+    setImageLoading(false);
   }
 
   function removeItem(idx) {
@@ -161,9 +211,79 @@ export default function EventForm({ event = null }) {
         </div>
 
         <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">活動類型 *</label>
+          <select className="input-field" value={form.event_type} onChange={(e) => updateEventType(e.target.value)}>
+            {EVENT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{opt.label}</option>
+            ))}
+          </select>
+          <p className="text-xs text-gray-400 mt-1">會影響報名欄位名稱、Excel 匯入格式與名單匯出欄位。</p>
+        </div>
+
+        <label className="flex items-start gap-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-3 cursor-pointer">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={!!form.allow_excel_import}
+            onChange={(e) => setForm((p) => ({ ...p, allow_excel_import: e.target.checked }))}
+          />
+          <span>
+            <span className="block text-sm font-medium text-gray-700">允許會員從 Excel 匯入報名</span>
+            <span className="block text-xs text-gray-400 mt-0.5">關閉後，會員報名頁不顯示 Excel 上傳區，也會阻擋直接上傳。</span>
+          </span>
+        </label>
+
+        <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">活動說明</label>
           <textarea className="input-field resize-none" rows={3} placeholder="活動說明（選填）"
             value={form.description} onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))} />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">活動宣傳照</label>
+          <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50 p-3">
+            {form.promo_image ? (
+              <div className="space-y-2">
+                <img
+                  src={form.promo_image}
+                  alt="活動宣傳照預覽"
+                  className="max-h-96 w-full rounded-lg object-contain bg-white"
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="text-sm text-temple-red font-medium cursor-pointer">
+                    更換圖片
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => { handlePromoImage(e.target.files?.[0]); e.target.value = ''; }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, promo_image: '' }))}
+                    className="text-sm text-red-500"
+                  >
+                    移除圖片
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <label className="block cursor-pointer text-center py-6">
+                <span className="block text-sm font-medium text-temple-red">
+                  {imageLoading ? '圖片處理中...' : '+ 上傳活動宣傳照'}
+                </span>
+                <span className="block text-xs text-gray-400 mt-1">支援 PNG / JPG / WebP，會自動縮圖</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  disabled={imageLoading}
+                  onChange={(e) => { handlePromoImage(e.target.files?.[0]); e.target.value = ''; }}
+                />
+              </label>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -232,12 +352,19 @@ export default function EventForm({ event = null }) {
       <div className="bg-white rounded-xl p-5 shadow-sm">
         <div className="flex justify-between items-center mb-3 border-b pb-2">
           <h3 className="font-bold text-temple-dark">報名項目</h3>
-          <button type="button" onClick={addItem} className="text-sm text-temple-red font-medium">+ 新增項目</button>
+          <div className="flex items-center gap-3">
+            {getDefaultItemsForEventType(form.event_type).length > 0 && (
+              <button type="button" onClick={applyDefaultItems} className="text-sm text-gray-500 font-medium">
+                套用{typeConfig.label}預設
+              </button>
+            )}
+            <button type="button" onClick={addItem} className="text-sm text-temple-red font-medium">+ 新增項目</button>
+          </div>
         </div>
 
         {items.length === 0 && (
           <div className="text-xs text-gray-400 mb-3">
-            （未新增任何報名項目；此活動將為「純活動登記」模式，師兄姐只能透過「活動登記」題目參加，沒有報名祈福項目）
+            （未新增任何報名項目；此活動將為「純活動登記」模式，師兄姐只能透過「活動登記」題目參加，沒有{typeConfig.registrationCountLabel}項目）
           </div>
         )}
 
@@ -310,16 +437,16 @@ export default function EventForm({ event = null }) {
               <label className="flex items-center gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={item.requires_name}
                   onChange={(e) => updateItem(idx, 'requires_name', e.target.checked)} />
-                需要填寫功德主(陽上)姓名
+                需要填寫{typeConfig.participantLabel}
               </label>
               <label className="flex items-center gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={!!item.requires_content}
                   onChange={(e) => updateItem(idx, 'requires_content', e.target.checked)} />
-                需要填寫超渡內容
+                需要填寫{typeConfig.contentLabel || '內容'}
               </label>
               {item.requires_content ? (
                 <div className="ml-6 pt-1 pb-2 border-l-2 border-amber-200 pl-3">
-                  <label className="text-xs text-gray-600 mb-1 block">超渡內容範例（選填）</label>
+                  <label className="text-xs text-gray-600 mb-1 block">{typeConfig.contentLabel || '內容'}範例（選填）</label>
                   <textarea
                     className="input-field text-sm resize-none"
                     rows={2}

@@ -1,6 +1,7 @@
 import { getSession } from '@/lib/auth';
 import db from '@/lib/db';
 import EventCard from '@/components/events/EventCard';
+import { eventStartTime, isPastEvent } from '@/lib/event-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,35 +94,62 @@ export default async function EventsPage() {
     console.error('[events list] staff lookup failed:', err);
   }
 
-  const upcoming = events.filter((e) => e.status === 'active');
-  const past = events.filter((e) => e.status !== 'active');
+  const participated = (ev) => myRegistrationIds.has(ev.id) || (attendanceByEventId.get(ev.id) || []).length > 0;
+  const current = events
+    .filter((e) => !isPastEvent(e))
+    .sort((a, b) => eventStartTime(a) - eventStartTime(b));
+  const pastParticipated = events
+    .filter((e) => isPastEvent(e) && participated(e))
+    .sort((a, b) => eventStartTime(b) - eventStartTime(a));
+  const past = events
+    .filter((e) => isPastEvent(e) && !participated(e))
+    .sort((a, b) => eventStartTime(b) - eventStartTime(a));
 
   return (
     <div>
       <div className="page-header">
-        <h1 className="text-lg font-bold">法會活動</h1>
+        <h1 className="text-lg font-bold">活動</h1>
         <p className="text-red-200 text-sm">歡迎 {session.name} 師兄姐</p>
       </div>
 
       <div className="p-4 space-y-4">
-        {upcoming.length === 0 && past.length === 0 && (
+        {current.length === 0 && pastParticipated.length === 0 && past.length === 0 && (
           <div className="text-center py-12 text-gray-400">
             <div className="text-4xl mb-3">🏛️</div>
-            <p>目前暫無法會活動</p>
+            <p>目前暫無活動</p>
           </div>
         )}
 
-        {upcoming.length > 0 && (
+        {current.length > 0 && (
           <section>
-            <h2 className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wide">報名中</h2>
+            <h2 className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wide">目前的活動</h2>
             <div className="space-y-3">
-              {upcoming.map((ev) => (
+              {current.map((ev) => (
                 <EventCard
                   key={ev.id} event={ev}
                   isRegistered={myRegistrationIds.has(ev.id)}
                   registration={regByEventId.get(ev.id) || null}
                   attendance={attendanceByEventId.get(ev.id) || []}
                   isStaff={myStaffEventIds.has(ev.id)}
+                  isPast={false}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {pastParticipated.length > 0 && (
+          <section>
+            <h2 className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wide">過去參與過的活動</h2>
+            <div className="space-y-3">
+              {pastParticipated.map((ev) => (
+                <EventCard
+                  key={ev.id} event={ev}
+                  isRegistered={myRegistrationIds.has(ev.id)}
+                  registration={regByEventId.get(ev.id) || null}
+                  attendance={attendanceByEventId.get(ev.id) || []}
+                  isStaff={myStaffEventIds.has(ev.id)}
+                  isPast
                 />
               ))}
             </div>
@@ -130,7 +158,7 @@ export default async function EventsPage() {
 
         {past.length > 0 && (
           <section>
-            <h2 className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wide">已截止</h2>
+            <h2 className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wide">過去的活動</h2>
             <div className="space-y-3">
               {past.map((ev) => (
                 <EventCard
@@ -139,6 +167,7 @@ export default async function EventsPage() {
                   registration={regByEventId.get(ev.id) || null}
                   attendance={attendanceByEventId.get(ev.id) || []}
                   isStaff={myStaffEventIds.has(ev.id)}
+                  isPast
                 />
               ))}
             </div>

@@ -3,6 +3,8 @@
 // so route handlers can return a clean 400 without scattering the same
 // regex / Date checks across two endpoints.
 import { sanitizeAdminUrl } from './utils';
+import { normalizeEventType } from './event-types';
+import { validateImage } from './announcements';
 
 // Accept either MySQL DATETIME 'YYYY-MM-DD HH:mm[:ss]' or HTML5
 // datetime-local 'YYYY-MM-DDTHH:mm'. Both parse via new Date() once we
@@ -41,17 +43,22 @@ export function validateEventPayload(body) {
   const status = ['active', 'draft', 'closed'].includes(body?.status)
     ? body.status
     : 'active';
+  const promoImage = validateImage(body?.promo_image, 1200 * 1024);
+  if (!promoImage.ok) return { ok: false, error: promoImage.error };
 
   return {
     ok: true,
     value: {
       name,
+      event_type: normalizeEventType(body?.event_type),
       description: body?.description ? String(body.description) : null,
+      promo_image: promoImage.value,
       start_date: body.start_date,
       end_date: body.end_date,
       registration_deadline: body.registration_deadline,
       location: body?.location ? String(body.location).trim() || null : null,
       map_url: mapUrl,
+      allow_excel_import: body?.allow_excel_import === false ? 0 : 1,
       status,
       banner_color: body?.banner_color || '#8B1A1A',
     },

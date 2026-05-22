@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatMoney, safeParseJSON } from '@/lib/utils';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 function safeParseArray(v) {
   const p = safeParseJSON(v, []);
@@ -65,6 +66,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
   const router = useRouter();
   const isEditMode = !!(existingRegistration && existingRegistration.payment_status !== 'paid' && Array.isArray(existingRegistration.items));
   const initial = isEditMode ? buildInitialFromRegistration(existingRegistration, event.items) : null;
+  const typeConfig = getEventTypeConfig(event.event_type);
   const memberDefaultTitle = (currentUser?.receipt_title || currentUser?.name || '').trim();
 
   const [selectedItems, setSelectedItems] = useState(initial?.selectedItems || {});
@@ -289,7 +291,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
             quantity: 1,
             names: [ns[i] || ''],
             contents: [cs[i] || ''],
-            receipt_title: normRt(i),
+          receipt_title: typeConfig.showReceiptTitle ? normRt(i) : '',
             unit_price: Number.isFinite(v) ? v : 0,
           });
         }
@@ -307,7 +309,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
             quantity: end - start,
             names: Array.from({ length: end - start }, (_, i) => ns[start + i] || ''),
             contents: Array.from({ length: end - start }, (_, i) => cs[start + i] || ''),
-            receipt_title: groupTitle,
+            receipt_title: typeConfig.showReceiptTitle ? groupTitle : '',
           });
           start = end;
         }
@@ -335,13 +337,13 @@ export default function RegistrationForm({ event, existingRegistration, currentU
       }
       if (eventItem?.requires_name) {
         if (item.names.length !== item.quantity || item.names.some((n) => !n.trim())) {
-          setError(`請填寫「${eventItem.name}」的功德主(陽上)姓名（共 ${item.quantity} 位）`);
+          setError(`請填寫「${eventItem.name}」的${typeConfig.participantLabel}（共 ${item.quantity} 位）`);
           return;
         }
       }
       if (eventItem?.requires_content) {
         if (item.contents.length !== item.quantity || item.contents.some((c) => !c.trim())) {
-          setError(`請填寫「${eventItem.name}」的超渡內容（共 ${item.quantity} 筆）`);
+          setError(`請填寫「${eventItem.name}」的${typeConfig.contentLabel || '內容'}（共 ${item.quantity} 筆）`);
           return;
         }
       }
@@ -358,14 +360,14 @@ export default function RegistrationForm({ event, existingRegistration, currentU
       if (gift.requires_name) {
         const empty = gNames.filter((n) => !n.trim());
         if (empty.length > 0 || gNames.length < giftSlots) {
-          setError(`請填寫「${parent.name}」贈送之「${gift.name}」的功德主(陽上)姓名`);
+          setError(`請填寫「${parent.name}」贈送之「${gift.name}」的${typeConfig.participantLabel}`);
           return;
         }
       }
       if (gift.requires_content) {
         const empty = gContents.filter((c) => !c.trim());
         if (empty.length > 0 || gContents.length < giftSlots) {
-          setError(`請填寫「${parent.name}」贈送之「${gift.name}」的超渡內容`);
+          setError(`請填寫「${parent.name}」贈送之「${gift.name}」的${typeConfig.contentLabel || '內容'}`);
           return;
         }
       }
@@ -376,7 +378,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
         quantity: giftSlots,
         names: gNames,
         contents: gContents,
-        receipt_title: grt,
+        receipt_title: typeConfig.showReceiptTitle ? grt : '',
         is_gift: true,
         source_event_item_id: parent.id,
       });
@@ -424,40 +426,41 @@ export default function RegistrationForm({ event, existingRegistration, currentU
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      {/* Excel import */}
-      <div className="card p-3 bg-blue-50 border border-blue-200">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex-1 min-w-0">
-            <div className="font-medium text-sm text-blue-900">📊 從 Excel 匯入報名</div>
-            <div className="text-xs text-blue-700 mt-0.5">
-              支援欄位：功德主、超度內容、金額、項目、收據抬頭
+      {event.allow_excel_import ? (
+        <div className="card p-3 bg-blue-50 border border-blue-200">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex-1 min-w-0">
+              <div className="font-medium text-sm text-blue-900">📊 從 Excel 匯入報名</div>
+              <div className="text-xs text-blue-700 mt-0.5">
+                {typeConfig.excelHint}
+              </div>
             </div>
+            <label className={`text-xs px-3 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
+              excelLoading ? 'bg-gray-200 text-gray-500' : 'bg-temple-red text-white hover:opacity-90'
+            }`}>
+              {excelLoading ? '解析中...' : '選擇 Excel'}
+              <input
+                type="file"
+                accept=".xlsx,.xls"
+                onChange={handleExcelUpload}
+                disabled={excelLoading}
+                className="hidden"
+              />
+            </label>
           </div>
-          <label className={`text-xs px-3 py-1.5 rounded-lg whitespace-nowrap cursor-pointer ${
-            excelLoading ? 'bg-gray-200 text-gray-500' : 'bg-temple-red text-white hover:opacity-90'
-          }`}>
-            {excelLoading ? '解析中...' : '選擇 Excel'}
-            <input
-              type="file"
-              accept=".xlsx,.xls"
-              onChange={handleExcelUpload}
-              disabled={excelLoading}
-              className="hidden"
-            />
-          </label>
+          {excelNotice && (
+            <div className="mt-2 text-xs text-green-700">{excelNotice}</div>
+          )}
+          {excelWarnings.length > 0 && (
+            <div className="mt-2 space-y-1 bg-yellow-50 border border-yellow-200 rounded-lg p-2">
+              <div className="text-xs font-medium text-yellow-800">⚠️ 注意</div>
+              {excelWarnings.map((w, i) => (
+                <div key={i} className="text-xs text-yellow-700">• {w}</div>
+              ))}
+            </div>
+          )}
         </div>
-        {excelNotice && (
-          <div className="mt-2 text-xs text-green-700">{excelNotice}</div>
-        )}
-        {excelWarnings.length > 0 && (
-          <div className="mt-2 space-y-1 bg-yellow-50 border border-yellow-200 rounded-lg p-2">
-            <div className="text-xs font-medium text-yellow-800">⚠️ 注意</div>
-            {excelWarnings.map((w, i) => (
-              <div key={i} className="text-xs text-yellow-700">• {w}</div>
-            ))}
-          </div>
-        )}
-      </div>
+      ) : null}
 
       <div className="card p-4">
         <h3 className="font-bold text-temple-dark mb-3">{isEditMode ? '修改報名項目' : '選擇報名項目'}</h3>
@@ -527,7 +530,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
                           <input
                             type="text"
                             className="input-field text-sm"
-                            placeholder={`功德主(陽上)姓名`}
+                          placeholder={typeConfig.participantPlaceholder}
                             value={(names[item.id] || [])[idx] || ''}
                             onChange={(e) => updateName(item.id, idx, e.target.value)}
                             required
@@ -537,20 +540,22 @@ export default function RegistrationForm({ event, existingRegistration, currentU
                           <textarea
                             className="input-field text-sm resize-none"
                             rows={2}
-                            placeholder={item.content_example || `超渡內容（如：歷代祖先、冤親債主等）`}
+                            placeholder={item.content_example || typeConfig.contentPlaceholder || '內容'}
                             value={(contents[item.id] || [])[idx] || ''}
                             onChange={(e) => updateContent(item.id, idx, e.target.value)}
                             required
                           />
                         ) : null}
-                        <input
-                          type="text"
-                          maxLength={100}
-                          className="input-field text-xs"
-                          placeholder={`收據抬頭${memberDefaultTitle ? `（預設：${memberDefaultTitle}）` : ''}`}
-                          value={(receiptTitles[item.id] || [])[idx] ?? ''}
-                          onChange={(e) => updateReceiptTitle(item.id, idx, e.target.value)}
-                        />
+                        {typeConfig.showReceiptTitle ? (
+                          <input
+                            type="text"
+                            maxLength={100}
+                            className="input-field text-xs"
+                            placeholder={`${typeConfig.receiptTitleLabel}${memberDefaultTitle ? `（預設：${memberDefaultTitle}）` : ''}`}
+                            value={(receiptTitles[item.id] || [])[idx] ?? ''}
+                            onChange={(e) => updateReceiptTitle(item.id, idx, e.target.value)}
+                          />
+                        ) : null}
                       </div>
                     ))}
                   </div>
@@ -572,7 +577,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
                             <input
                               type="text"
                               className="input-field text-sm"
-                              placeholder="功德主(陽上)姓名"
+                              placeholder={typeConfig.participantPlaceholder}
                               value={(giftNames[item.id] || [])[idx] || ''}
                               onChange={(e) => updateGiftName(item.id, idx, e.target.value)}
                               required
@@ -582,7 +587,7 @@ export default function RegistrationForm({ event, existingRegistration, currentU
                             <textarea
                               className="input-field text-sm resize-none"
                               rows={2}
-                              placeholder={gift.content_example || '超渡內容'}
+                              placeholder={gift.content_example || typeConfig.contentPlaceholder || '內容'}
                               value={(giftContents[item.id] || [])[idx] || ''}
                               onChange={(e) => updateGiftContent(item.id, idx, e.target.value)}
                               required
@@ -590,17 +595,19 @@ export default function RegistrationForm({ event, existingRegistration, currentU
                           ) : null}
                         </div>
                       ))}
-                      <div>
-                        <label className="block text-xs text-amber-700 mb-1">贈送收據抬頭</label>
-                        <input
-                          type="text"
-                          maxLength={100}
-                          className="input-field text-sm"
-                          placeholder={memberDefaultTitle ? `預設：${memberDefaultTitle}` : '請輸入收據抬頭'}
-                          value={giftReceiptTitles[item.id] ?? memberDefaultTitle}
-                          onChange={(e) => updateGiftReceiptTitle(item.id, e.target.value)}
-                        />
-                      </div>
+                      {typeConfig.showReceiptTitle ? (
+                        <div>
+                          <label className="block text-xs text-amber-700 mb-1">贈送{typeConfig.receiptTitleLabel}</label>
+                          <input
+                            type="text"
+                            maxLength={100}
+                            className="input-field text-sm"
+                            placeholder={memberDefaultTitle ? `預設：${memberDefaultTitle}` : `請輸入${typeConfig.receiptTitleLabel}`}
+                            value={giftReceiptTitles[item.id] ?? memberDefaultTitle}
+                            onChange={(e) => updateGiftReceiptTitle(item.id, e.target.value)}
+                          />
+                        </div>
+                      ) : null}
                     </div>
                   );
                 })() : null}

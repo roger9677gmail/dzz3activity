@@ -21,18 +21,21 @@ export const POST = withPermission('events:manage', async (request, { params }) 
       // Copy the event itself as draft so admins can adjust dates before opening.
       const r = await tx
         .prepare(
-          `INSERT INTO events (name, description, start_date, end_date, registration_deadline,
-                               location, map_url, status, banner_color)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
+          `INSERT INTO events (name, event_type, description, promo_image, start_date, end_date, registration_deadline,
+                               location, map_url, allow_excel_import, status, banner_color)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
         )
         .run(
           newName,
+          src.event_type || 'puja',
           src.description || null,
+          src.promo_image || null,
           src.start_date,
           src.end_date,
           src.registration_deadline,
           src.location || null,
           src.map_url || null,
+          src.allow_excel_import == null ? 1 : (src.allow_excel_import ? 1 : 0),
           src.banner_color || '#8B1A1A'
         );
       const nid = r.lastInsertRowid;
@@ -46,8 +49,8 @@ export const POST = withPermission('events:manage', async (request, { params }) 
         const ins = await tx
           .prepare(
             `INSERT INTO event_items (event_id, name, description, price, allow_custom_price,
-                                      requires_name, requires_content, sort_order, gift_quantity)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                                      requires_name, requires_content, sort_order, gift_quantity, content_example)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .run(
             nid,
@@ -58,7 +61,8 @@ export const POST = withPermission('events:manage', async (request, { params }) 
             it.requires_name ? 1 : 0,
             it.requires_content ? 1 : 0,
             i,
-            it.gift_quantity || 0
+            it.gift_quantity || 0,
+            it.content_example || null
           );
         oldToNew[it.id] = ins.lastInsertRowid;
       }

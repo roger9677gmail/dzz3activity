@@ -75,7 +75,7 @@ export default function NotificationsClient({ events, groups, subCount, initialP
 
         <div>
           <label className="block text-sm text-gray-600 mb-1">通知標題 *</label>
-          <input type="text" required className="input-field" placeholder="例：法會活動提醒"
+          <input type="text" required className="input-field" placeholder="例：活動提醒"
             value={form.title} onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))} />
         </div>
 
@@ -124,14 +124,14 @@ export default function NotificationsClient({ events, groups, subCount, initialP
             <Radio
               checked={form.target === 'event'}
               onChange={() => setForm((p) => ({ ...p, target: 'event' }))}
-              label="指定法會已報名者"
+              label="指定活動已報名者"
             />
             {form.target === 'event' && (
               <div className="ml-6">
                 <select className="input-field text-sm"
                   value={form.eventId}
                   onChange={(e) => setForm((p) => ({ ...p, eventId: e.target.value }))}>
-                  <option value="">— 選擇法會活動 —</option>
+                  <option value="">— 選擇活動 —</option>
                   {events.map((ev) => (
                     <option key={ev.id} value={ev.id}>{ev.name}（{ev.sub_count || 0} 人）</option>
                   ))}

@@ -88,7 +88,7 @@ export default function PushInstallPrompt() {
         <div className="text-3xl text-center mb-2">🔔</div>
         <h3 className="text-lg font-bold text-temple-dark text-center mb-1">開啟法會提醒通知</h3>
         <p className="text-sm text-gray-600 text-center mb-4 leading-relaxed">
-          在您的手機收到法會活動、報名截止與繳款提醒，避免錯過重要訊息。
+          在您的手機收到活動、報名截止與繳款提醒，避免錯過重要訊息。
         </p>
         {error && (
           <div className="bg-red-50 text-red-700 text-sm px-3 py-2 rounded-lg mb-3">{error}</div>

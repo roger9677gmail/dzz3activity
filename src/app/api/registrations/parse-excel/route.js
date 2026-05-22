@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import db from '@/lib/db';
 import { withAuth } from '@/lib/middleware';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,12 +28,12 @@ function cellNumber(v) {
 }
 
 // Match a header label to one of the known column roles.
-function detectColumn(header) {
+function detectColumn(header, typeConfig) {
   const s = String(header || '').replace(/\s|（|）|\(|\)/g, '');
-  if (s.includes('功德主') || s.includes('陽上')) return 'name';
-  if (s.includes('超度') || s.includes('超渡')) return 'content';
-  if (s === '金額' || s.includes('金額')) return 'amount';
-  if (s === '項目' || s === '法會項目') return 'item';
+  if (typeConfig.excelParticipantAliases.some((alias) => s.includes(alias))) return 'name';
+  if (typeConfig.excelContentAliases.some((alias) => s.includes(alias))) return 'content';
+  if (s === '金額' || s.includes('金額') || s.includes('費用')) return 'amount';
+  if (s === '項目' || s === '法會項目' || s === '梯次' || s.includes('項目')) return 'item';
   if (s.includes('收據抬頭')) return 'receipt_title';
   return null;
 }
@@ -55,6 +56,10 @@ export const POST = withAuth(async (request) => {
 
     const event = await db.prepare("SELECT * FROM events WHERE id = ? AND status = 'active'").get(eventId);
     if (!event) return NextResponse.json({ error: '活動不存在或已結束' }, { status: 400 });
+    if (!event.allow_excel_import) {
+      return NextResponse.json({ error: '此活動未開放 Excel 匯入' }, { status: 403 });
+    }
+    const typeConfig = getEventTypeConfig(event.event_type);
     if (new Date(event.registration_deadline) < new Date()) {
       return NextResponse.json({ error: '報名截止日期已過' }, { status: 400 });
     }
@@ -83,13 +88,15 @@ export const POST = withAuth(async (request) => {
     // Detect column positions from the header row (row 1).
     const columnMap = {};
     ws.getRow(1).eachCell({ includeEmpty: false }, (cell, colNum) => {
-      const role = detectColumn(cellText(cell.value));
+      const role = detectColumn(cellText(cell.value), typeConfig);
       if (role && !columnMap[role]) columnMap[role] = colNum;
     });
 
-    if (!columnMap.item) {
+    if (!columnMap.item && (typeConfig.requireItemColumnInExcel || eventItems.length !== 1)) {
       return NextResponse.json({
-        error: 'Excel 必須包含「項目」欄位',
+        error: eventItems.length === 1
+          ? `Excel 必須包含「${typeConfig.itemHeader}」欄位`
+          : `此活動有多個報名項目，Excel 必須包含「${typeConfig.itemHeader}」欄位`,
       }, { status: 400 });
     }
 
@@ -115,10 +122,12 @@ export const POST = withAuth(async (request) => {
 
     for (let i = 2; i <= ws.rowCount; i++) {
       const row = ws.getRow(i);
-      const itemNameStr = cellText(row.getCell(columnMap.item).value);
-      if (!itemNameStr) continue;
+      const itemNameStr = columnMap.item ? cellText(row.getCell(columnMap.item).value) : '';
+      if (!itemNameStr && !columnMap.name) continue;
 
-      const ei = itemByName.get(itemNameStr) || itemByNameLc.get(itemNameStr.toLowerCase());
+      const ei = itemNameStr
+        ? (itemByName.get(itemNameStr) || itemByNameLc.get(itemNameStr.toLowerCase()))
+        : eventItems[0];
       if (!ei) {
         unmatchedItems.set(itemNameStr, (unmatchedItems.get(itemNameStr) || 0) + 1);
         skippedRows++;
@@ -129,6 +138,7 @@ export const POST = withAuth(async (request) => {
       const content = columnMap.content ? cellText(row.getCell(columnMap.content).value) : '';
       const amount = columnMap.amount ? cellNumber(row.getCell(columnMap.amount).value) : 0;
       const receiptTitle = columnMap.receipt_title ? cellText(row.getCell(columnMap.receipt_title).value) : '';
+      if (!itemNameStr && !sponsorName && !content && !amount && !receiptTitle) continue;
 
       const itemId = ei.id;
       result.selectedItems[itemId] = (result.selectedItems[itemId] || 0) + 1;
@@ -137,7 +147,7 @@ export const POST = withAuth(async (request) => {
       result.receiptTitles[itemId] = result.receiptTitles[itemId] || [];
       result.names[itemId].push(sponsorName);
       result.contents[itemId].push(content);
-      result.receiptTitles[itemId].push(receiptTitle);
+      result.receiptTitles[itemId].push(typeConfig.showReceiptTitle ? receiptTitle : '');
 
       if (ei.allow_custom_price) {
         result.customPrices[itemId] = result.customPrices[itemId] || [];

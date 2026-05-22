@@ -46,14 +46,14 @@ export const POST = withPermission('events:manage', async (request) => {
     const body = await request.json();
     const v = validateEventPayload(body);
     if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
-    const { name, description, start_date, end_date, registration_deadline, location, map_url, status, banner_color } = v.value;
+    const { name, event_type, description, promo_image, start_date, end_date, registration_deadline, location, map_url, allow_excel_import, status, banner_color } = v.value;
     const items = body?.items;
 
     const eventId = await db.transaction(async (tx) => {
       const result = await tx.prepare(`
-        INSERT INTO events (name, description, start_date, end_date, registration_deadline, location, map_url, status, banner_color)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(name, description, start_date, end_date, registration_deadline, location, map_url, status, banner_color);
+        INSERT INTO events (name, event_type, description, promo_image, start_date, end_date, registration_deadline, location, map_url, allow_excel_import, status, banner_color)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(name, event_type, description, promo_image, start_date, end_date, registration_deadline, location, map_url, allow_excel_import, status, banner_color);
 
       const newId = result.lastInsertRowid;
 
@@ -62,12 +62,13 @@ export const POST = withPermission('events:manage', async (request) => {
         const uidToId = {};
         for (const [i, item] of items.entries()) {
           const r = await tx.prepare(`
-            INSERT INTO event_items (event_id, name, description, price, allow_custom_price, requires_name, requires_content, sort_order, gift_quantity)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO event_items (event_id, name, description, price, allow_custom_price, requires_name, requires_content, sort_order, gift_quantity, content_example)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(newId, item.name, item.description || null, item.price || 0,
                  item.allow_custom_price ? 1 : 0,
                  item.requires_name ? 1 : 0, item.requires_content ? 1 : 0, i,
-                 Number.isFinite(item.gift_quantity) ? Math.max(0, parseInt(item.gift_quantity)) : 0);
+                 Number.isFinite(item.gift_quantity) ? Math.max(0, parseInt(item.gift_quantity)) : 0,
+                 item.content_example || null);
           if (item._uid) uidToId[item._uid] = r.lastInsertRowid;
         }
         for (const item of items) {

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { formatMoney, safeParseJSON } from '@/lib/utils';
 import PaymentForm from '@/components/registrations/PaymentForm';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 function ItemQtyEditor({ item, onSaved }) {
   const [editing, setEditing] = useState(false);
@@ -88,7 +89,7 @@ export default function AdminRegistrationsClient({ registrations, events, initia
       <div className="bg-white rounded-xl p-4 shadow-sm mb-4 space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-gray-500 mb-1">法會活動</label>
+            <label className="block text-xs text-gray-500 mb-1">活動</label>
             <select className="input-field text-sm" value={filters.eventId}
               onChange={(e) => applyFilters({ eventId: e.target.value })}>
               <option value="">全部活動</option>
@@ -120,6 +121,7 @@ export default function AdminRegistrationsClient({ registrations, events, initia
         {registrations.map((reg) => {
           const data = getRegData(reg);
           const isExpanded = expandedId === reg.id;
+          const typeConfig = getEventTypeConfig(reg.event_type);
           return (
             <div key={reg.id} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
               <button className="w-full text-left p-4" onClick={() => setExpandedId(isExpanded ? null : reg.id)}>
@@ -174,12 +176,12 @@ export default function AdminRegistrationsClient({ registrations, events, initia
                           </div>
                           {contents.length > 0 && contents.some((c) => c && c.trim()) && (
                             <div className="text-xs text-gray-500 mt-0.5 pl-2">
-                              超渡內容：{contents.filter((c) => c && c.trim()).join('；')}
+                              {typeConfig.contentLabel || '內容'}：{contents.filter((c) => c && c.trim()).join('；')}
                             </div>
                           )}
-                          {(itemTitle || itemNumber) && (
+                          {typeConfig.showReceiptTitle && (itemTitle || itemNumber) && (
                             <div className="text-xs text-gray-500 mt-0.5 pl-2">
-                              {itemTitle && <>收據抬頭：{itemTitle}</>}
+                              {itemTitle && <>{typeConfig.receiptTitleLabel}：{itemTitle}</>}
                               {itemTitle && itemNumber && <span className="mx-1">・</span>}
                               {itemNumber && <span className="text-blue-500">收據單號：{itemNumber}</span>}
                             </div>
@@ -199,18 +201,18 @@ export default function AdminRegistrationsClient({ registrations, events, initia
                     <div className="mt-4 pt-3 border-t border-gray-100 space-y-2">
                       <button
                         onClick={async () => {
-                          if (!confirm(`確定要永久刪除 ${reg.member_name} 在「${reg.event_name}」的「祈福報名」？\n\n會員的「活動登記」（交通／住宿／用餐等）會保留。`)) return;
+                          if (!confirm(`確定要永久刪除 ${reg.member_name} 在「${reg.event_name}」的「${typeConfig.registrationExportLabel}」？\n\n會員的「活動登記」（交通／住宿／用餐等）會保留。`)) return;
                           const res = await fetch(`/api/registrations/${reg.id}`, { method: 'DELETE' });
                           if (res.ok) router.refresh();
                           else { const d = await res.json().catch(() => ({})); alert(d.error || '刪除失敗'); }
                         }}
                         className="block text-xs text-red-600 hover:text-red-800 hover:underline"
                       >
-                        🗑️ 永久刪除「祈福報名」（保留活動登記）
+                        🗑️ 永久刪除「{typeConfig.registrationExportLabel}」（保留活動登記）
                       </button>
                       <button
                         onClick={async () => {
-                          if (!confirm(`確定要永久刪除 ${reg.member_name} 在「${reg.event_name}」的所有資料？\n\n包含「祈福報名」+「活動登記」（題目答案）。\n此操作無法復原，會員需重新填寫。`)) return;
+                          if (!confirm(`確定要永久刪除 ${reg.member_name} 在「${reg.event_name}」的所有資料？\n\n包含「${typeConfig.registrationExportLabel}」+「活動登記」（題目答案）。\n此操作無法復原，會員需重新填寫。`)) return;
                           const res = await fetch(`/api/registrations/${reg.id}`, {
                             method: 'DELETE',
                             headers: { 'Content-Type': 'application/json' },
@@ -221,7 +223,7 @@ export default function AdminRegistrationsClient({ registrations, events, initia
                         }}
                         className="block text-xs text-red-700 hover:text-red-900 hover:underline font-medium"
                       >
-                        🗑️ 永久刪除「祈福報名 + 活動登記」（整筆清乾淨）
+                        🗑️ 永久刪除「{typeConfig.registrationExportLabel} + 活動登記」（整筆清乾淨）
                       </button>
                     </div>
                   ) : null}

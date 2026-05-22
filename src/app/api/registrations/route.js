@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import db from '@/lib/db';
 import { withAuth, withPermission } from '@/lib/middleware';
+import { getEventTypeConfig } from '@/lib/event-types';
+import { isPastEvent } from '@/lib/event-status';
 
 export const GET = withPermission('registrations:manage', async (request) => {
   const { searchParams } = new URL(request.url);
@@ -53,6 +55,8 @@ export const POST = withAuth(async (request) => {
 
     const event = await db.prepare("SELECT * FROM events WHERE id = ? AND status = 'active'").get(eventId);
     if (!event) return NextResponse.json({ error: '活動不存在或已截止報名' }, { status: 400 });
+    if (isPastEvent(event)) return NextResponse.json({ error: '過去活動無法新增報名' }, { status: 409 });
+    const typeConfig = getEventTypeConfig(event.event_type);
     if (new Date(event.registration_deadline) < new Date()) {
       return NextResponse.json({ error: '報名截止日期已過' }, { status: 400 });
     }
@@ -65,6 +69,7 @@ export const POST = withAuth(async (request) => {
     const memberDefaultTitle = (member?.receipt_title || member?.name || '').trim();
     const normalizeItemTitle = (v) => {
       const s = v == null ? '' : String(v).trim();
+      if (!typeConfig.showReceiptTitle) return null;
       return (s || memberDefaultTitle).slice(0, 100) || null;
     };
     const regId = await db.transaction(async (tx) => {
@@ -100,10 +105,10 @@ export const POST = withAuth(async (request) => {
         const inputContents = Array.isArray(item.contents) ? item.contents : [];
         if (!eventItem.allow_custom_price) {
           if (eventItem.requires_name && inputNames.length !== qty) {
-            throw new Error(`「${eventItem.name}」功德主姓名數 (${inputNames.length}) 與報名數 (${qty}) 不符`);
+            throw new Error(`「${eventItem.name}」${typeConfig.participantLabel}數 (${inputNames.length}) 與報名數 (${qty}) 不符`);
           }
           if (eventItem.requires_content && inputContents.length !== qty) {
-            throw new Error(`「${eventItem.name}」超渡內容數 (${inputContents.length}) 與報名數 (${qty}) 不符`);
+            throw new Error(`「${eventItem.name}」${typeConfig.contentLabel || '內容'}數 (${inputContents.length}) 與報名數 (${qty}) 不符`);
           }
         }
         resolvedItems.push({ ...item, quantity: qty, subtotal, is_gift: 0, receipt_title: normalizeItemTitle(item.receipt_title) });

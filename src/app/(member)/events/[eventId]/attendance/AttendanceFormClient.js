@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 
-export default function AttendanceFormClient({ event, questions, entries, relations }) {
+export default function AttendanceFormClient({ event, questions, entries, relations, readOnly = false }) {
   const router = useRouter();
   const selfEntry = entries.find((e) => !e.attendee_name) || null;
   const friendEntries = entries.filter((e) => !!e.attendee_name);
@@ -58,22 +58,28 @@ export default function AttendanceFormClient({ event, questions, entries, relati
           <div className="card p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="font-medium text-sm text-gray-800">本人登記</div>
-              {selfEntry && (
+              {selfEntry && !readOnly && (
                 <button onClick={() => startEdit(selfEntry)} className="text-blue-600 text-xs">編輯</button>
               )}
             </div>
             {selfEntry ? (
               <>
                 <Summary questions={questions} entry={selfEntry} />
-                <div className="mt-3 flex justify-end">
-                  <CancelButton
-                    eventId={event.id} entryId={selfEntry.id}
-                    label="取消我的登記" onDone={done}
-                  />
-                </div>
+                {!readOnly && (
+                  <div className="mt-3 flex justify-end">
+                    <CancelButton
+                      eventId={event.id} entryId={selfEntry.id}
+                      label="取消我的登記" onDone={done}
+                    />
+                  </div>
+                )}
               </>
             ) : (
-              <button onClick={startNewSelf} className="btn-primary w-full text-sm">我要登記</button>
+              readOnly ? (
+                <div className="text-xs text-gray-400">過去活動無法新增登記</div>
+              ) : (
+                <button onClick={startNewSelf} className="btn-primary w-full text-sm">我要登記</button>
+              )
             )}
           </div>
 
@@ -90,12 +96,14 @@ export default function AttendanceFormClient({ event, questions, entries, relati
                         <span className="ml-1 text-[11px] text-gray-500">（{e.attendee_relation}）</span>
                       )}
                     </div>
-                    <div className="flex gap-3 text-xs">
-                      <button onClick={() => startEdit(e)} className="text-blue-600">編輯</button>
-                      <CancelButton
-                        eventId={event.id} entryId={e.id} label="刪除" onDone={done} compact
-                      />
-                    </div>
+                    {!readOnly && (
+                      <div className="flex gap-3 text-xs">
+                        <button onClick={() => startEdit(e)} className="text-blue-600">編輯</button>
+                        <CancelButton
+                          eventId={event.id} entryId={e.id} label="刪除" onDone={done} compact
+                        />
+                      </div>
+                    )}
                   </div>
                   <Summary questions={questions} entry={e} />
                 </div>
@@ -103,9 +111,15 @@ export default function AttendanceFormClient({ event, questions, entries, relati
             </div>
           )}
 
-          <button onClick={startNewFriend} className="btn-secondary w-full text-sm">
-            + 新增親友登記
-          </button>
+          {readOnly ? (
+            <div className="card p-3 text-center text-xs text-gray-400">
+              過去活動的登記資料僅供查看，無法再修改。
+            </div>
+          ) : (
+            <button onClick={startNewFriend} className="btn-secondary w-full text-sm">
+              + 新增親友登記
+            </button>
+          )}
         </div>
       )}
     </div>

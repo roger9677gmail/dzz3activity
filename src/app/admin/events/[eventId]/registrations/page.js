@@ -4,6 +4,7 @@ import db from '@/lib/db';
 import { formatDate, formatMoney, getPaymentStatusLabel, getStatusLabel } from '@/lib/utils';
 import Link from 'next/link';
 import RegistrationPaymentInline from './RegistrationPaymentInline';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,7 @@ export default async function EventRegistrationsPage({ params }) {
 
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').get(params.eventId);
   if (!event) notFound();
+  const typeConfig = getEventTypeConfig(event.event_type);
 
   const registrations = await db.prepare(`
     SELECT r.*, m.name as member_name, m.phone as member_phone
@@ -56,7 +58,7 @@ export default async function EventRegistrationsPage({ params }) {
       <div className="flex items-center justify-between mb-2 gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">{event.name}</h1>
-          <p className="text-sm text-gray-500">報名名單 ・ {formatDate(event.start_date)}</p>
+          <p className="text-sm text-gray-500">{typeConfig.registrationListLabel} ・ {formatDate(event.start_date)}</p>
         </div>
         <a
           href={`/api/reports?format=xlsx&eventId=${event.id}`}
@@ -70,7 +72,7 @@ export default async function EventRegistrationsPage({ params }) {
       <div className="grid grid-cols-3 gap-3 my-4">
         <div className="bg-white rounded-xl p-3 shadow-sm text-center">
           <div className="text-xl font-bold text-gray-700">{registrations.filter(r => r.status !== 'cancelled').length}</div>
-          <div className="text-xs text-gray-400">報名人數</div>
+          <div className="text-xs text-gray-400">{typeConfig.registrationCountLabel}人數</div>
         </div>
         <div className="bg-white rounded-xl p-3 shadow-sm text-center">
           <div className="text-xl font-bold text-green-600">{paidCount}</div>
@@ -93,7 +95,7 @@ export default async function EventRegistrationsPage({ params }) {
           <div className="bg-white rounded-xl p-8 text-center text-gray-400 shadow-sm">尚無報名記錄</div>
         )}
         {registrations.map((reg) => (
-          <RegistrationPaymentInline key={reg.id} reg={reg} />
+          <RegistrationPaymentInline key={reg.id} reg={reg} eventType={event.event_type} />
         ))}
       </div>
     </div>

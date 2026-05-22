@@ -8,6 +8,7 @@ import {
   buildNormalizedAnswers,
   insertAnswers,
 } from '@/lib/attendance-server';
+import { isPastEvent } from '@/lib/event-status';
 
 export const GET = withAuth(async (request, { params }) => {
   const eventId = parseInt(params.eventId);
@@ -15,7 +16,7 @@ export const GET = withAuth(async (request, { params }) => {
   if (!eventId) return NextResponse.json({ error: '無效的活動 ID' }, { status: 400 });
 
   const event = await db
-    .prepare('SELECT id, name, start_date, end_date, registration_deadline, banner_color FROM events WHERE id = ?')
+    .prepare('SELECT id, name, status, start_date, end_date, registration_deadline, banner_color FROM events WHERE id = ?')
     .get(eventId);
   if (!event) return NextResponse.json({ error: '活動不存在' }, { status: 404 });
 
@@ -36,8 +37,11 @@ export const POST = withAuth(async (request, { params }) => {
     const memberId = request.session.sub;
     if (!eventId) return NextResponse.json({ error: '無效的活動 ID' }, { status: 400 });
 
-    const event = await db.prepare('SELECT id FROM events WHERE id = ?').get(eventId);
+    const event = await db.prepare('SELECT id, status, end_date FROM events WHERE id = ?').get(eventId);
     if (!event) return NextResponse.json({ error: '活動不存在' }, { status: 404 });
+    if (isPastEvent(event)) {
+      return NextResponse.json({ error: '過去活動無法新增登記' }, { status: 409 });
+    }
 
     const body = await request.json();
     const f = validateAttendeeFields(body);

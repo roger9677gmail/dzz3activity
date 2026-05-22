@@ -12,7 +12,7 @@ export default async function StaffViewPage({ params, searchParams }) {
   const session = await getSession();
   const eventId = parseInt(params.eventId);
   if (!eventId) notFound();
-  const event = await db.prepare('SELECT id, name, banner_color FROM events WHERE id = ?').get(eventId);
+  const event = await db.prepare('SELECT id, name, event_type, banner_color FROM events WHERE id = ?').get(eventId);
   if (!event) notFound();
 
   if (!(await isStaffOrAdmin(session, eventId))) {

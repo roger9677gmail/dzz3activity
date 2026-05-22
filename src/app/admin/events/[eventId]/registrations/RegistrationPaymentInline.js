@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatMoney, safeParseJSON } from '@/lib/utils';
 import PaymentForm from '@/components/registrations/PaymentForm';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 function ItemQtyEditor({ item, onSaved }) {
   const [editing, setEditing] = useState(false);
@@ -55,10 +56,11 @@ function ItemQtyEditor({ item, onSaved }) {
   );
 }
 
-export default function RegistrationPaymentInline({ reg }) {
+export default function RegistrationPaymentInline({ reg, eventType = 'puja' }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [currentReg, setCurrentReg] = useState(reg);
+  const typeConfig = getEventTypeConfig(eventType);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -115,9 +117,9 @@ export default function RegistrationPaymentInline({ reg }) {
                     <ItemQtyEditor item={item} onSaved={() => router.refresh()} />
                     {names.length > 0 && <span className="text-gray-400 ml-1">（{names.join('、')}）</span>}
                   </div>
-                  {(itemTitle || itemNumber) && (
+                  {typeConfig.showReceiptTitle && (itemTitle || itemNumber) && (
                     <div className="text-xs text-gray-500 mt-0.5 pl-2">
-                      {itemTitle && <>收據抬頭：{itemTitle}</>}
+                      {itemTitle && <>{typeConfig.receiptTitleLabel}：{itemTitle}</>}
                       {itemTitle && itemNumber && <span className="mx-1">・</span>}
                       {itemNumber && <span className="text-blue-500">收據單號：{itemNumber}</span>}
                     </div>

@@ -4,6 +4,8 @@ import db from '@/lib/db';
 import RegistrationForm from '@/components/events/RegistrationForm';
 import { isDeadlinePassed, formatMoney, formatEventDateRange, formatDeadline, googleMapsUrl } from '@/lib/utils';
 import Link from 'next/link';
+import { getEventTypeConfig } from '@/lib/event-types';
+import { isPastEvent } from '@/lib/event-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +13,8 @@ export default async function EventDetailPage({ params }) {
   const session = await getSession();
   const event = await db.prepare('SELECT * FROM events WHERE id = ?').get(params.eventId);
   if (!event) notFound();
+  const typeConfig = getEventTypeConfig(event.event_type);
+  const isPast = isPastEvent(event);
 
   event.items = await db.prepare('SELECT * FROM event_items WHERE event_id = ? ORDER BY sort_order').all(event.id);
 
@@ -99,7 +103,7 @@ export default async function EventDetailPage({ params }) {
 
   const isPaid = existingRegistration?.payment_status === 'paid';
   const deadlinePassed = isDeadlinePassed(event.registration_deadline);
-  const canRegister = event.status === 'active' && !deadlinePassed && !isPaid;
+  const canRegister = event.status === 'active' && !deadlinePassed && !isPast && !isPaid;
 
   return (
     <div>
@@ -118,6 +122,13 @@ export default async function EventDetailPage({ params }) {
         {/* Event Info */}
         <div className="card p-4">
           <div className="h-1 rounded mb-3" style={{ backgroundColor: event.banner_color || '#8B1A1A' }} />
+          {event.promo_image ? (
+            <img
+              src={event.promo_image}
+              alt={`${event.name} 宣傳照`}
+              className="w-full max-h-[70vh] object-contain rounded-lg bg-gray-50 mb-3"
+            />
+          ) : null}
           {event.description && <p className="text-gray-600 text-sm mb-3">{event.description}</p>}
           <div className="space-y-2 text-sm">
             <div className="flex gap-2"><span>📅</span><span>{formatEventDateRange(event.start_date, event.end_date)}</span></div>
@@ -166,13 +177,13 @@ export default async function EventDetailPage({ params }) {
               <Link
                 href={`/events/${event.id}/staff-view`}
                 className="mt-3 btn-secondary w-full text-center block text-sm"
-              >📊 查看祈福 / 活動報名名單</Link>
+              >📊 查看{typeConfig.registrationCountLabel} / 活動報名名單</Link>
             ) : null}
           </div>
         ) : null}
 
         {/* 活動登記入口（若主辦已建題目） */}
-        {hasAttendance && (
+        {hasAttendance && (!isPast || hasAnyEntry) && (
           <div className="card p-4">
             <div className="text-sm font-bold text-gray-800 mb-1">📋 活動登記</div>
             {hasAnyEntry ? (
@@ -185,12 +196,16 @@ export default async function EventDetailPage({ params }) {
                 本人 / 親友皆可登記（交通 / 住宿 / 用餐）
               </div>
             )}
-            <Link
-              href={`/events/${event.id}/attendance`}
-              className="btn-primary w-full text-center block"
-            >
-              {hasAnyEntry ? '管理登記 / 新增親友' : '前往活動登記'}
-            </Link>
+            {isPast ? (
+              <div className="text-xs text-gray-400">過去活動的登記資料僅供查看，無法再修改。</div>
+            ) : (
+              <Link
+                href={`/events/${event.id}/attendance`}
+                className="btn-primary w-full text-center block"
+              >
+                {hasAnyEntry ? '管理登記 / 新增親友' : '前往活動登記'}
+              </Link>
+            )}
           </div>
         )}
 
@@ -231,6 +246,13 @@ export default async function EventDetailPage({ params }) {
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
                 <div className="font-bold mb-1">⏳ 您已報名但尚未繳款</div>
                 <div>可在下方修改報名項目；繳款後將無法再修改。</div>
+              </div>
+            )}
+
+            {existingRegistration && isPast && (
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-sm text-gray-600">
+                <div className="font-bold mb-1">此活動已結束</div>
+                <div>過去參與紀錄僅供查看，無法再修改報名資料。</div>
               </div>
             )}
 

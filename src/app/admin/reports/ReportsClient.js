@@ -1,6 +1,7 @@
 'use client';
 import { useRouter, usePathname } from 'next/navigation';
 import { formatMoney, getPaymentStatusLabel } from '@/lib/utils';
+import { getEventTypeConfig } from '@/lib/event-types';
 
 export default function ReportsClient({
   events, groups,
@@ -9,6 +10,8 @@ export default function ReportsClient({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const selectedEvent = events.find((ev) => Number(ev.id) === Number(eventId));
+  const typeConfig = getEventTypeConfig(selectedEvent?.event_type);
 
   function pushFilters(next) {
     const merged = {
@@ -43,7 +46,7 @@ export default function ReportsClient({
     const p = new URLSearchParams({ format: 'xlsx', eventId: String(eventId) });
     if (groupIds.length > 0) p.set('group_ids', groupIds.join(','));
     excelHref = `/api/reports?${p.toString()}`;
-    excelLabel = '📥 下載祈福報名 Excel';
+    excelLabel = `📥 下載${typeConfig.registrationExportLabel} Excel`;
   } else if (eventId && type === 'attendance') {
     const p = new URLSearchParams();
     if (groupIds.length > 0) p.set('group_ids', groupIds.join(','));
@@ -56,7 +59,7 @@ export default function ReportsClient({
     <div className="space-y-4">
       {/* Step 1: Event */}
       <div className="bg-white rounded-xl p-4 shadow-sm">
-        <label className="block text-sm font-medium text-gray-700 mb-2">① 法會活動</label>
+        <label className="block text-sm font-medium text-gray-700 mb-2">① 活動</label>
         <select
           className="input-field"
           value={eventId || ''}
@@ -65,7 +68,7 @@ export default function ReportsClient({
             pushFilters({ event_id: v });
           }}
         >
-          <option value="">— 請選擇法會活動 —</option>
+          <option value="">— 請選擇活動 —</option>
           {events.map((ev) => (
             <option key={ev.id} value={ev.id}>{ev.name}</option>
           ))}
@@ -78,7 +81,7 @@ export default function ReportsClient({
           <label className="block text-sm font-medium text-gray-700 mb-2">② 報名類型</label>
           <div className="flex gap-2">
             <TypeButton active={type === 'qf'} onClick={() => pushFilters({ type: 'qf' })}>
-              祈福報名（功德主 / 蓮位）
+              {typeConfig.registrationExportLabel}（{typeConfig.participantLabel}{typeConfig.contentHeader ? ` / ${typeConfig.contentHeader}` : ''}）
             </TypeButton>
             <TypeButton active={type === 'attendance'} onClick={() => pushFilters({ type: 'attendance' })}>
               活動報名（用餐 / 禪修 / 朝山）
@@ -141,11 +144,11 @@ export default function ReportsClient({
       {/* List */}
       {!eventId && (
         <div className="bg-white rounded-xl p-8 text-center text-gray-400 shadow-sm">
-          請先選擇法會活動
+          請先選擇活動
         </div>
       )}
       {eventId && type === 'qf' && (
-        <QfList rows={qfRows || []} />
+        <QfList rows={qfRows || []} typeConfig={typeConfig} />
       )}
       {eventId && type === 'attendance' && (
         <AttendanceList rows={attendanceRows || []} questions={attendanceQuestions || []} />
@@ -170,11 +173,11 @@ function TypeButton({ active, onClick, children }) {
   );
 }
 
-function QfList({ rows }) {
+function QfList({ rows, typeConfig }) {
   if (rows.length === 0) {
     return (
       <div className="bg-white rounded-xl p-8 text-center text-gray-400 shadow-sm">
-        無符合條件的祈福報名
+        無符合條件的{typeConfig.registrationExportLabel}
       </div>
     );
   }
@@ -186,7 +189,7 @@ function QfList({ rows }) {
             <th className="px-3 py-2 text-left">師兄姐</th>
             <th className="px-3 py-2 text-left">道場</th>
             <th className="px-3 py-2 text-left">電話</th>
-            <th className="px-3 py-2 text-left">項目（功德主 / 超度內容）</th>
+            <th className="px-3 py-2 text-left">{typeConfig.itemHeader}（{typeConfig.participantLabel}{typeConfig.contentHeader ? ` / ${typeConfig.contentHeader}` : ''}）</th>
             <th className="px-3 py-2 text-right whitespace-nowrap">金額</th>
             <th className="px-3 py-2 text-left whitespace-nowrap">繳款</th>
             <th className="px-3 py-2 text-left whitespace-nowrap">收據</th>
@@ -223,7 +226,7 @@ function QfList({ rows }) {
                       )}
                       {it.contents_arr.some((c) => c && c.trim()) && (
                         <div className="pl-3 text-[11px] text-gray-500 mt-0.5">
-                          超渡：{it.contents_arr.filter((c) => c && c.trim()).join('；')}
+                          {typeConfig.contentLabel || '內容'}：{it.contents_arr.filter((c) => c && c.trim()).join('；')}
                         </div>
                       )}
                     </div>
