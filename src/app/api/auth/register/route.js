@@ -1,24 +1,45 @@
 import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
+import { verifyRegistrationResponse } from '@simplewebauthn/server';
 import db from '@/lib/db';
 import { createSessionResponse } from '@/lib/auth';
 import { verifyAndConsume } from '@/lib/email-verify';
 import { syncMirrorGroup } from '@/lib/group-sync';
+import {
+  consumeChallenge,
+  credentialPublicKeyToText,
+  normalizeEmail,
+  webAuthnContext,
+} from '@/lib/passkeys';
+
+export const runtime = 'nodejs';
 
 export async function POST(request) {
   try {
-    const { name, email, phone, password, location_id, address, code } = await request.json();
+    const {
+      name,
+      email,
+      phone,
+      password,
+      location_id,
+      address,
+      code,
+      usePasskey,
+      passkeyChallengeId,
+      passkeyRegistration,
+    } = await request.json();
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: '姓名、Email 及密碼為必填' }, { status: 400 });
+    if (!name || !email || (!usePasskey && !password)) {
+      return NextResponse.json({ error: usePasskey ? '姓名及 Email 為必填' : '姓名、Email 及密碼為必填' }, { status: 400 });
     }
     if (!code) {
       return NextResponse.json({ error: '請輸入 Email 驗證碼' }, { status: 400 });
     }
-    if (password.length < 8) {
+    if (!usePasskey && password.length < 8) {
       return NextResponse.json({ error: '密碼至少需 8 碼' }, { status: 400 });
     }
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(email);
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
       return NextResponse.json({ error: 'Email 格式不正確' }, { status: 400 });
     }
@@ -58,10 +79,59 @@ export async function POST(request) {
       }
     }
 
-    const hash = await bcrypt.hash(password, 10);
-    const result = await db
-      .prepare('INSERT INTO members (name, email, phone, location_id, address, password, role) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(name, normalizedEmail, phoneVal, locationVal, addressVal, hash, 'member');
+    let verifiedPasskey = null;
+    if (usePasskey) {
+      if (!passkeyChallengeId || !passkeyRegistration) {
+        return NextResponse.json({ error: '請先完成裝置臉部辨識設定' }, { status: 400 });
+      }
+      const expectedChallenge = await consumeChallenge({
+        id: passkeyChallengeId,
+        email: normalizedEmail,
+        purpose: 'registration',
+      });
+      if (!expectedChallenge) {
+        return NextResponse.json({ error: '臉部辨識驗證已逾時，請重新操作' }, { status: 400 });
+      }
+      const { origin, rpID } = webAuthnContext(request);
+      const verification = await verifyRegistrationResponse({
+        response: passkeyRegistration,
+        expectedChallenge,
+        expectedOrigin: origin,
+        expectedRPID: rpID,
+        requireUserVerification: true,
+      });
+      if (!verification.verified || !verification.registrationInfo) {
+        return NextResponse.json({ error: '臉部辨識驗證失敗' }, { status: 400 });
+      }
+      verifiedPasskey = verification.registrationInfo;
+    }
+
+    const hash = await bcrypt.hash(usePasskey ? `passkey-only:${randomUUID()}` : password, 10);
+    const result = await db.transaction(async (tx) => {
+      const inserted = await tx
+        .prepare('INSERT INTO members (name, email, phone, location_id, address, password, role) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(name, normalizedEmail, phoneVal, locationVal, addressVal, hash, 'member');
+
+      if (verifiedPasskey) {
+        const credential = verifiedPasskey.credential;
+        await tx
+          .prepare(
+            `INSERT INTO member_passkeys
+               (member_id, credential_id, public_key, counter, transports, device_type, backed_up)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            inserted.lastInsertRowid,
+            credential.id,
+            credentialPublicKeyToText(credential.publicKey),
+            credential.counter || 0,
+            JSON.stringify(credential.transports || passkeyRegistration.response?.transports || []),
+            verifiedPasskey.credentialDeviceType,
+            verifiedPasskey.credentialBackedUp ? 1 : 0
+          );
+      }
+      return inserted;
+    });
 
     // Auto-assign the new member to the default broadcast group so they receive
     // future announcements targeted at "全體師兄姐".

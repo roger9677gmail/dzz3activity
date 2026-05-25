@@ -163,6 +163,32 @@ CREATE TABLE IF NOT EXISTS email_verifications (
   INDEX idx_ev_expires (expires_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS member_passkeys (
+  id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  member_id      INT UNSIGNED NOT NULL,
+  credential_id  VARCHAR(512) NOT NULL,
+  public_key     TEXT NOT NULL,
+  counter        BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  transports     JSON NULL,
+  device_type    VARCHAR(30) NULL,
+  backed_up      TINYINT(1) NOT NULL DEFAULT 0,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_used_at   DATETIME NULL,
+  UNIQUE KEY uk_passkey_credential (credential_id),
+  INDEX idx_passkey_member (member_id),
+  CONSTRAINT fk_passkey_member FOREIGN KEY (member_id) REFERENCES members(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS webauthn_challenges (
+  id          VARCHAR(36) PRIMARY KEY,
+  email       VARCHAR(255) NOT NULL,
+  purpose     VARCHAR(30) NOT NULL,
+  challenge   VARCHAR(255) NOT NULL,
+  expires_at  DATETIME NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_webauthn_challenge_lookup (email, purpose, expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS practices (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name        VARCHAR(100) NOT NULL UNIQUE,

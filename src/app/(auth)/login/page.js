@@ -2,6 +2,11 @@
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import {
+  browserSupportsWebAuthn,
+  platformAuthenticatorIsAvailable,
+  startAuthentication,
+} from '@simplewebauthn/browser';
 import { APP_NAME, APP_VERSION } from '@/lib/version';
 import InstallAppButtons from '@/components/pwa/InstallAppButtons';
 
@@ -21,6 +26,8 @@ function LoginPageInner() {
   const disabledFlag = searchParams.get('disabled') === '1';
   const [form, setForm] = useState({ email: '', password: '' });
   const [loading, setLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [passkeyAvailable, setPasskeyAvailable] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const emailInputRef = useRef(null);
@@ -48,6 +55,20 @@ function LoginPageInner() {
     if (hasRememberedEmail) passwordInputRef.current?.focus();
     else emailInputRef.current?.focus();
   }, [hasRememberedEmail]);
+
+  useEffect(() => {
+    let alive = true;
+    async function checkPasskey() {
+      try {
+        const ok = browserSupportsWebAuthn() && await platformAuthenticatorIsAvailable();
+        if (alive) setPasskeyAvailable(ok);
+      } catch {
+        if (alive) setPasskeyAvailable(false);
+      }
+    }
+    checkPasskey();
+    return () => { alive = false; };
+  }, []);
 
   // When the layout bounced a disabled-account session here, clear the stale
   // cookie immediately so it doesn't keep re-redirecting on the next nav.
@@ -82,6 +103,56 @@ function LoginPageInner() {
       setError('網路錯誤，請稍後再試');
     }
     setLoading(false);
+  }
+
+  async function handlePasskeyLogin() {
+    setError('');
+    const email = form.email.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setError('請先輸入 Email，再使用臉部辨識登入');
+      emailInputRef.current?.focus();
+      return;
+    }
+
+    setPasskeyLoading(true);
+    try {
+      const optRes = await fetch('/api/auth/passkey/login/options', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const optData = await optRes.json();
+      if (!optRes.ok) {
+        setError(optData.error || '無法啟動臉部辨識登入');
+        setPasskeyLoading(false);
+        return;
+      }
+
+      const authentication = await startAuthentication({ optionsJSON: optData.options });
+      const verifyRes = await fetch('/api/auth/passkey/login/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email,
+          challengeId: optData.challengeId,
+          authentication,
+        }),
+      });
+      const data = await verifyRes.json();
+      if (!verifyRes.ok) {
+        setError(data.error || '臉部辨識登入失敗');
+      } else {
+        try {
+          window.localStorage?.setItem(REMEMBERED_EMAIL_KEY, email);
+        } catch {
+          // Storage disabled — login still succeeds.
+        }
+        window.location.href = data.is_admin ? '/admin' : '/events';
+      }
+    } catch {
+      setError('臉部辨識未完成，請重新操作或改用密碼登入');
+    }
+    setPasskeyLoading(false);
   }
 
   return (
@@ -138,6 +209,17 @@ function LoginPageInner() {
           <button type="submit" disabled={loading} className="w-full btn-primary py-3 text-base">
             {loading ? '登入中...' : '登入'}
           </button>
+
+          {passkeyAvailable && (
+            <button
+              type="button"
+              disabled={passkeyLoading}
+              onClick={handlePasskeyLogin}
+              className="w-full py-3 text-base rounded-lg border border-temple-red text-temple-red font-medium hover:bg-red-50 disabled:opacity-50"
+            >
+              {passkeyLoading ? '臉部辨識中...' : '使用臉部辨識登入'}
+            </button>
+          )}
 
           <div className="text-right">
             <Link href="/forgot-password" className="text-xs text-temple-red hover:underline">

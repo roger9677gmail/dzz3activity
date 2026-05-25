@@ -2,6 +2,11 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import {
+  browserSupportsWebAuthn,
+  platformAuthenticatorIsAvailable,
+  startRegistration,
+} from '@simplewebauthn/browser';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -13,9 +18,28 @@ export default function RegisterPage() {
   const [resendIn, setResendIn] = useState(0); // seconds remaining before next resend allowed
   const [info, setInfo] = useState('');
   const [error, setError] = useState('');
+  const [usePasskey, setUsePasskey] = useState(false);
+  const [passkeyAvailable, setPasskeyAvailable] = useState(false);
+  const [passkeyChecked, setPasskeyChecked] = useState(false);
 
   useEffect(() => {
     fetch('/api/locations').then((r) => r.json()).then((d) => setLocations(d.locations || [])).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    async function checkPasskey() {
+      try {
+        const ok = browserSupportsWebAuthn() && await platformAuthenticatorIsAvailable();
+        if (alive) setPasskeyAvailable(ok);
+      } catch {
+        if (alive) setPasskeyAvailable(false);
+      } finally {
+        if (alive) setPasskeyChecked(true);
+      }
+    }
+    checkPasskey();
+    return () => { alive = false; };
   }, []);
 
   // Resend cooldown countdown.
@@ -59,7 +83,7 @@ export default function RegisterPage() {
     setError('');
     setInfo('');
 
-    if (form.password !== form.confirmPassword) {
+    if (!usePasskey && form.password !== form.confirmPassword) {
       setError('兩次密碼輸入不一致');
       return;
     }
@@ -70,6 +94,26 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
+      let passkeyRegistration = null;
+      let passkeyChallengeId = null;
+
+      if (usePasskey) {
+        const optRes = await fetch('/api/auth/passkey/register/options', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: form.name, email: form.email }),
+        });
+        const optData = await optRes.json();
+        if (!optRes.ok) {
+          setError(optData.error || '無法啟動臉部辨識');
+          setLoading(false);
+          return;
+        }
+        setInfo('請依照裝置提示完成臉部辨識');
+        passkeyRegistration = await startRegistration({ optionsJSON: optData.options });
+        passkeyChallengeId = optData.challengeId;
+      }
+
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -77,10 +121,13 @@ export default function RegisterPage() {
           name: form.name,
           phone: form.phone,
           email: form.email,
-          password: form.password,
+          password: usePasskey ? '' : form.password,
           location_id: form.location_id || null,
           address: form.address || null,
           code: form.code.trim(),
+          usePasskey,
+          passkeyChallengeId,
+          passkeyRegistration,
         }),
       });
       const data = await res.json();
@@ -90,7 +137,7 @@ export default function RegisterPage() {
         window.location.href = '/events';
       }
     } catch {
-      setError('網路錯誤，請稍後再試');
+      setError(usePasskey ? '臉部辨識未完成，請重新操作或改用密碼註冊' : '網路錯誤，請稍後再試');
     }
     setLoading(false);
   }
@@ -169,16 +216,41 @@ export default function RegisterPage() {
             <input type="text" className="input-field" placeholder="收據寄送或聯絡用"
               value={form.address} onChange={(e) => setForm((p) => ({ ...p, address: e.target.value }))} />
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">密碼 *（至少 8 碼）</label>
-            <input type="password" required minLength={8} className="input-field" placeholder="設定密碼"
-              value={form.password} onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))} />
+
+          <div className="rounded-xl border border-gray-200 bg-white px-4 py-3">
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-temple-red"
+                checked={usePasskey}
+                disabled={!passkeyAvailable}
+                onChange={(e) => setUsePasskey(e.target.checked)}
+              />
+              <span className="flex-1">
+                <span className="block text-sm font-bold text-temple-dark">開啟臉部辨識登入</span>
+                <span className="block text-xs text-gray-500 mt-1">
+                  {passkeyAvailable
+                    ? '使用 Face ID、Windows Hello 或手機螢幕鎖完成註冊，之後可免密碼登入。'
+                    : passkeyChecked ? '此瀏覽器或裝置目前不支援臉部辨識登入。' : '正在檢查裝置支援狀態...'}
+                </span>
+              </span>
+            </label>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">確認密碼 *</label>
-            <input type="password" required className="input-field" placeholder="再次輸入密碼"
-              value={form.confirmPassword} onChange={(e) => setForm((p) => ({ ...p, confirmPassword: e.target.value }))} />
-          </div>
+
+          {!usePasskey && (
+            <>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">密碼 *（至少 8 碼）</label>
+                <input type="password" required minLength={8} className="input-field" placeholder="設定密碼"
+                  value={form.password} onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">確認密碼 *</label>
+                <input type="password" required className="input-field" placeholder="再次輸入密碼"
+                  value={form.confirmPassword} onChange={(e) => setForm((p) => ({ ...p, confirmPassword: e.target.value }))} />
+              </div>
+            </>
+          )}
 
           {info && (
             <div className="bg-amber-50 text-amber-800 text-sm px-4 py-3 rounded-lg border border-amber-200">{info}</div>
@@ -188,7 +260,7 @@ export default function RegisterPage() {
           )}
 
           <button type="submit" disabled={loading} className="w-full btn-primary py-3 text-base">
-            {loading ? '註冊中...' : '立即註冊'}
+            {loading ? '註冊中...' : usePasskey ? '使用臉部辨識註冊' : '立即註冊'}
           </button>
         </form>
 
