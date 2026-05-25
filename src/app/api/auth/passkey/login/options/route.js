@@ -24,7 +24,10 @@ export async function POST(request) {
       .prepare('SELECT credential_id, transports FROM member_passkeys WHERE member_id = ?')
       .all(member.id);
     if (passkeys.length === 0) {
-      return NextResponse.json({ error: '此帳號尚未開啟臉部辨識登入' }, { status: 404 });
+      return NextResponse.json(
+        { error: '此帳號尚未開啟臉部辨識登入', code: 'PASSKEY_NOT_ENABLED' },
+        { status: 404 }
+      );
     }
 
     const { rpID } = webAuthnContext(request);

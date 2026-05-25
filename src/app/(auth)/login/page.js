@@ -6,6 +6,7 @@ import {
   browserSupportsWebAuthn,
   platformAuthenticatorIsAvailable,
   startAuthentication,
+  startRegistration,
 } from '@simplewebauthn/browser';
 import { APP_NAME, APP_VERSION } from '@/lib/version';
 import InstallAppButtons from '@/components/pwa/InstallAppButtons';
@@ -107,6 +108,7 @@ function LoginPageInner() {
 
   async function handlePasskeyLogin() {
     setError('');
+    setNotice('');
     const email = form.email.trim();
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       setError('請先輸入 Email，再使用臉部辨識登入');
@@ -123,6 +125,17 @@ function LoginPageInner() {
       });
       const optData = await optRes.json();
       if (!optRes.ok) {
+        if (optData.code === 'PASSKEY_NOT_ENABLED') {
+          if (!form.password) {
+            setNotice('此帳號尚未開啟臉部辨識。請先輸入密碼，再按一次「使用臉部辨識登入」即可開啟。');
+            passwordInputRef.current?.focus();
+            setPasskeyLoading(false);
+            return;
+          }
+          await handlePasskeyEnable(email);
+          setPasskeyLoading(false);
+          return;
+        }
         setError(optData.error || '無法啟動臉部辨識登入');
         setPasskeyLoading(false);
         return;
@@ -153,6 +166,46 @@ function LoginPageInner() {
       setError('臉部辨識未完成，請重新操作或改用密碼登入');
     }
     setPasskeyLoading(false);
+  }
+
+  async function handlePasskeyEnable(email) {
+    setNotice('正在確認密碼並準備開啟臉部辨識...');
+    const optRes = await fetch('/api/auth/passkey/enable/options', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: form.password }),
+    });
+    const optData = await optRes.json();
+    if (!optRes.ok) {
+      setNotice('');
+      setError(optData.error || '無法開啟臉部辨識');
+      return;
+    }
+
+    setNotice('請依照裝置提示完成臉部辨識設定');
+    const registration = await startRegistration({ optionsJSON: optData.options });
+    const verifyRes = await fetch('/api/auth/passkey/enable/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        challengeId: optData.challengeId,
+        registration,
+      }),
+    });
+    const data = await verifyRes.json();
+    if (!verifyRes.ok) {
+      setNotice('');
+      setError(data.error || '臉部辨識設定失敗');
+      return;
+    }
+
+    try {
+      window.localStorage?.setItem(REMEMBERED_EMAIL_KEY, email);
+    } catch {
+      // Storage disabled — login still succeeds.
+    }
+    window.location.href = data.is_admin ? '/admin' : '/events';
   }
 
   return (
@@ -217,7 +270,7 @@ function LoginPageInner() {
               onClick={handlePasskeyLogin}
               className="w-full py-3 text-base rounded-lg border border-temple-red text-temple-red font-medium hover:bg-red-50 disabled:opacity-50"
             >
-              {passkeyLoading ? '臉部辨識中...' : '使用臉部辨識登入'}
+              {passkeyLoading ? '處理臉部辨識中...' : '使用臉部辨識登入'}
             </button>
           )}
 
