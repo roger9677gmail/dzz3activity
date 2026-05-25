@@ -33,6 +33,7 @@ function LoginPageInner() {
   const [notice, setNotice] = useState('');
   const emailInputRef = useRef(null);
   const passwordInputRef = useRef(null);
+  const autoPasskeyAttemptedRef = useRef(false);
   // Track whether we recovered an email from localStorage so we can land
   // focus on the password field instead of email (faster login).
   const [hasRememberedEmail, setHasRememberedEmail] = useState(false);
@@ -79,6 +80,13 @@ function LoginPageInner() {
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   }, [disabledFlag]);
 
+  useEffect(() => {
+    if (disabledFlag || !passkeyAvailable || !hasRememberedEmail || autoPasskeyAttemptedRef.current) return;
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return;
+    autoPasskeyAttemptedRef.current = true;
+    handlePasskeyLogin({ auto: true });
+  }, [disabledFlag, passkeyAvailable, hasRememberedEmail, form.email]);
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -106,7 +114,8 @@ function LoginPageInner() {
     setLoading(false);
   }
 
-  async function handlePasskeyLogin() {
+  async function handlePasskeyLogin(opts = {}) {
+    const auto = !!opts.auto;
     setError('');
     setNotice('');
     const email = form.email.trim();
@@ -117,6 +126,7 @@ function LoginPageInner() {
     }
 
     setPasskeyLoading(true);
+    if (auto) setNotice('正在啟動臉部辨識登入...');
     try {
       const optRes = await fetch('/api/auth/passkey/login/options', {
         method: 'POST',
@@ -126,6 +136,11 @@ function LoginPageInner() {
       const optData = await optRes.json();
       if (!optRes.ok) {
         if (optData.code === 'PASSKEY_NOT_ENABLED') {
+          if (auto) {
+            setNotice('');
+            setPasskeyLoading(false);
+            return;
+          }
           if (!form.password) {
             setNotice('此帳號尚未開啟臉部辨識。請先輸入密碼，再按一次「使用臉部辨識登入」即可開啟。');
             passwordInputRef.current?.focus();
@@ -163,7 +178,8 @@ function LoginPageInner() {
         window.location.href = data.is_admin ? '/admin' : '/events';
       }
     } catch {
-      setError('臉部辨識未完成，請重新操作或改用密碼登入');
+      if (!auto) setError('臉部辨識未完成，請重新操作或改用密碼登入');
+      else setNotice('');
     }
     setPasskeyLoading(false);
   }
