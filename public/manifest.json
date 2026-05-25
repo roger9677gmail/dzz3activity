@@ -1,6 +1,6 @@
 {
-  "name": "大自在山活動報名系統",
-  "short_name": "大自在山活動",
+  "name": "大自在山",
+  "short_name": "大自在山",
   "description": "大自在山活動報名與管理系統",
   "start_url": "/events",
   "display": "standalone",
