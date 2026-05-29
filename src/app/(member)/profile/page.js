@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { APP_VERSION } from '@/lib/version';
+import VersionText from '@/components/ui/VersionText';
 import PushSubscribe from '@/components/pwa/PushSubscribe';
 import { useConfirm } from '@/components/ui/ConfirmDialog';
 
@@ -324,7 +325,7 @@ export default function ProfilePage() {
             大自在山活動報名系統讓師兄姐可以便利地報名各項活動，查看報名紀錄，並接收活動提醒通知。
           </p>
           <div className="mt-3 flex items-center justify-between gap-2">
-            <span className="text-xs text-gray-300">版本 {APP_VERSION}</span>
+            <VersionText fallback={APP_VERSION} prefix="版本 " className="text-xs text-gray-300" />
             <button
               type="button"
               onClick={handleForceUpdate}
