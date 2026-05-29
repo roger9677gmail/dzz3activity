@@ -3,8 +3,10 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { APP_VERSION } from '@/lib/version';
+import BottomTabNav from '@/components/layout/BottomTabNav';
+import VersionText from '@/components/ui/VersionText';
 
-const navItems = [
+export const navItems = [
   { href: '/admin', label: '總覽', exact: true, icon: '📊' },
   { href: '/admin/events', label: '活動管理', icon: '🏛️', perm: 'events:manage' },
   { href: '/admin/reports', label: '報名查詢', icon: '🔍', perm: 'reports:view' },
@@ -29,6 +31,23 @@ export default function AdminSidebar({ permissions = [] }) {
     return navItems.filter((item) => !item.perm || wildcard || permissions.includes(item.perm));
   }, [permissions]);
 
+  const primaryMobileItems = ['/admin', '/admin/events', '/admin/reports', '/admin/members']
+    .map((href) => visibleItems.find((item) => item.href === href))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  const mobileItems = [
+    ...primaryMobileItems,
+    {
+      key: 'admin-more',
+      label: '更多',
+      icon: '☰',
+      active: open,
+      onClick: () => setOpen(true),
+      ariaLabel: '開啟管理選單',
+    },
+  ];
+
   // Auto-close the mobile drawer on route changes.
   useEffect(() => { setOpen(false); }, [pathname]);
 
@@ -51,21 +70,6 @@ export default function AdminSidebar({ permissions = [] }) {
 
   return (
     <>
-      {/* Mobile top bar — only below md */}
-      <header className="md:hidden sticky top-0 z-30 bg-temple-red-dark text-white flex items-center px-4 h-12 shadow">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="開啟選單"
-          className="p-1 -ml-1"
-        >
-          <span className="block w-6 h-0.5 bg-white mb-1.5" />
-          <span className="block w-6 h-0.5 bg-white mb-1.5" />
-          <span className="block w-6 h-0.5 bg-white" />
-        </button>
-        <div className="ml-3 font-bold text-sm">⛩️ 大自在山管理系統</div>
-      </header>
-
       {/* Backdrop on mobile when open */}
       {open && (
         <button
@@ -91,7 +95,7 @@ export default function AdminSidebar({ permissions = [] }) {
         <div className="p-4 border-b border-red-900 flex items-start justify-between gap-2">
           <div>
             <div className="text-white font-bold text-base leading-tight">⛩️ 大自在山管理系統</div>
-            <div className="text-red-200 text-xs mt-1">後台管理 ・ {APP_VERSION}</div>
+            <div className="text-red-200 text-xs mt-1"><VersionText fallback={APP_VERSION} prefix="後台管理 ・ " /></div>
           </div>
           <button
             type="button"
@@ -141,6 +145,10 @@ export default function AdminSidebar({ permissions = [] }) {
           </button>
         </div>
       </aside>
+
+      {!open && (
+        <BottomTabNav items={mobileItems} pathname={pathname} ariaLabel="後台管理導覽" />
+      )}
     </>
   );
 }

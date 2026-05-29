@@ -8,9 +8,9 @@ export default async function AdminLayout({ children }) {
   if (!session.is_admin) redirect('/events');
 
   return (
-    <div className="min-h-screen md:flex">
+    <div className="min-h-screen bg-temple-cream pb-20 md:flex md:pb-0">
       <AdminSidebar permissions={session.permissions || []} />
-      <main className="flex-1 bg-gray-50 min-h-screen">{children}</main>
+      <main className="min-h-screen flex-1 bg-temple-cream">{children}</main>
     </div>
   );
 }
