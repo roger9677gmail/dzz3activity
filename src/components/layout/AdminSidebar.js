@@ -146,7 +146,9 @@ export default function AdminSidebar({ permissions = [] }) {
         </div>
       </aside>
 
-      <BottomTabNav items={mobileItems} pathname={pathname} ariaLabel="後台管理導覽" />
+      {!open && (
+        <BottomTabNav items={mobileItems} pathname={pathname} ariaLabel="後台管理導覽" />
+      )}
     </>
   );
 }
