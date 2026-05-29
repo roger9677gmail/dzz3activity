@@ -10,6 +10,7 @@ import {
 } from '@simplewebauthn/browser';
 import { APP_NAME, APP_VERSION } from '@/lib/version';
 import InstallAppButtons from '@/components/pwa/InstallAppButtons';
+import VersionText from '@/components/ui/VersionText';
 
 const REMEMBERED_EMAIL_KEY = 'dzz3activity:last_login_email';
 
@@ -309,7 +310,7 @@ function LoginPageInner() {
         <InstallAppButtons />
 
         <div className="mt-6 mb-4 text-center">
-          <p className="text-[10px] text-gray-300">{APP_VERSION}</p>
+          <p className="text-[10px] text-gray-300"><VersionText fallback={APP_VERSION} /></p>
         </div>
       </div>
     </div>
