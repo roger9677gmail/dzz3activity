@@ -6,3 +6,4 @@
 export const APP_NAME = '大自在山活動報名系統';
 export const APP_SHORT_NAME = '大自在山';
 export const APP_VERSION = 'v260529.06';
+export const APP_VERSION = 'v260529.05';
