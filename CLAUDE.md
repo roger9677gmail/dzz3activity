@@ -45,7 +45,7 @@ v<YYMMDD>.<SS>
 ```js
 // src/lib/version.js
 export const APP_NAME = '大自在山活動報名系統';
-export const APP_SHORT_NAME = '大自在山活動';
+export const APP_SHORT_NAME = '大自在山';
 export const APP_VERSION = 'v260509.01';
 ```
 
@@ -54,7 +54,7 @@ export const APP_VERSION = 'v260509.01';
 ## 命名 / 文案
 
 - 系統正式名稱：**大自在山活動報名系統**（從 `APP_NAME` import，不要寫死）。
-- 簡稱（PWA short_name）：**大自在山活動**（從 `APP_SHORT_NAME` import）。
+- 簡稱（PWA short_name）：**大自在山**（從 `APP_SHORT_NAME` import）。
 - 不再使用「佛堂法會」相關字眼。
 
 ---
