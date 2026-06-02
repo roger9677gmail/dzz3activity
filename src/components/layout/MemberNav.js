@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import BottomTabNav from '@/components/layout/BottomTabNav';
 
@@ -44,5 +45,40 @@ const navItems = [
 export default function MemberNav() {
   const pathname = usePathname();
 
-  return <BottomTabNav items={navItems} pathname={pathname} />;
+  return (
+    <>
+      <BottomTabNav items={navItems} pathname={pathname} />
+
+      <aside className="fixed left-0 top-0 z-50 hidden h-screen w-56 shrink-0 flex-col overflow-y-auto border-r border-red-100 bg-white md:flex">
+        <div className="border-b border-gray-100 px-5 py-4">
+          <div className="text-base font-bold leading-tight text-temple-red">大自在山法會</div>
+          <div className="mt-1 text-xs text-temple-muted">師兄姐專區</div>
+        </div>
+
+        <nav className="flex-1 py-3" aria-label="師兄姐導覽">
+          {navItems.map((item) => {
+            const active = item.exact ? pathname === item.href : pathname?.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                aria-label={item.ariaLabel || item.label}
+                className={`flex min-h-12 items-center gap-3 px-5 py-3 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-temple-red ${
+                  active
+                    ? 'bg-red-50 font-medium text-temple-red'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-temple-red'
+                }`}
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+                  {typeof item.icon === 'function' ? item.icon(active) : item.icon}
+                </span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+    </>
+  );
 }
