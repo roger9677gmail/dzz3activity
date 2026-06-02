@@ -11,7 +11,7 @@ export default async function MemberLayout({ children }) {
   if (!session) redirect('/login?disabled=1');
 
   return (
-    <div className="min-h-screen bg-temple-cream pb-20">
+    <div className="min-h-screen bg-temple-cream pb-20 md:pb-0 md:pl-56">
       {children}
       <MemberNav />
       <PushInstallPrompt />

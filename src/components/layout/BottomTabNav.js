@@ -6,7 +6,7 @@ export default function BottomTabNav({ items, pathname, ariaLabel = '主要導�
   return (
     <nav
       aria-label={ariaLabel}
-      className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white/95 shadow-[0_-8px_24px_rgba(45,26,10,0.08)] backdrop-blur pb-safe md:hidden"
+      className="fixed bottom-0 left-0 right-0 z-50 border-t border-gray-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(45,26,10,0.08)] backdrop-blur md:hidden"
     >
       <div className="flex">
         {items.map((item) => {
