@@ -62,13 +62,45 @@ export default function EventForm({ event = null }) {
   const [dragIndex, setDragIndex] = useState(null);
   const [dragOverIndex, setDragOverIndex] = useState(null);
   const dragSrcRef = useRef(null);
+  const itemRefs = useRef(new Map());
+
+  function makeBlankItem() {
+    return {
+      _uid: newUid(),
+      name: '',
+      description: '',
+      price: 0,
+      allow_custom_price: false,
+      requires_name: true,
+      requires_content: false,
+      content_example: '',
+      gift_quantity: 0,
+      gift_uid: '',
+    };
+  }
+
+  function scrollToItem(uid, { focusName = false } = {}) {
+    if (!uid) return;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const node = itemRefs.current.get(uid);
+        if (!node) return;
+        node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (focusName) {
+          node.querySelector('input[type="text"]')?.focus({ preventScroll: true });
+        }
+      });
+    });
+  }
 
   function updateItem(idx, field, val) {
     setItems((prev) => prev.map((item, i) => (i === idx ? { ...item, [field]: val } : item)));
   }
 
   function addItem() {
-    setItems((prev) => [...prev, { _uid: newUid(), name: '', description: '', price: 0, allow_custom_price: false, requires_name: true, requires_content: false, content_example: '', gift_quantity: 0, gift_uid: '' }]);
+    const item = makeBlankItem();
+    setItems((prev) => [...prev, item]);
+    scrollToItem(item._uid, { focusName: true });
   }
 
   function updateEventType(type) {
@@ -106,6 +138,7 @@ export default function EventForm({ event = null }) {
 
   function moveItem(from, to) {
     if (from === to || from < 0 || to < 0) return;
+    const movedUid = items[from]?._uid;
     setItems((prev) => {
       if (from >= prev.length || to >= prev.length) return prev;
       const next = prev.slice();
@@ -113,6 +146,7 @@ export default function EventForm({ event = null }) {
       next.splice(to, 0, moved);
       return next;
     });
+    scrollToItem(movedUid);
   }
 
   function handleDragStart(idx) {
@@ -372,6 +406,10 @@ export default function EventForm({ event = null }) {
           {items.map((item, idx) => (
             <div
               key={item._uid || idx}
+              ref={(node) => {
+                if (node) itemRefs.current.set(item._uid, node);
+                else itemRefs.current.delete(item._uid);
+              }}
               draggable
               onDragStart={handleDragStart(idx)}
               onDragOver={handleDragOver(idx)}
